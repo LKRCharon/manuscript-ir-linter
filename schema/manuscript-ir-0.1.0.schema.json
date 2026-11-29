@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/LKRCharon/manuscript-ir-linter/blob/main/schema/manuscript-ir-0.1.0.schema.json",
+  "title": "Manuscript IR 0.1.0",
+  "type": "object",
+  "required": ["ir_version", "document", "concepts"],
+  "properties": {
+    "ir_version": { "const": "0.1.0" },
+    "document": { "$ref": "#/$defs/node" },
+    "concepts": { "type": "array", "items": { "$ref": "#/$defs/concept" } },
+    "analysis": {
+      "type": "object",
+      "properties": {
+        "max_new_concepts_per_node": { "type": "integer", "minimum": 1 },
+        "max_abstract_streak": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "required": ["id", "kind", "title", "mission"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["book", "chapter", "section", "paragraph"] },
+        "title": { "type": "string", "minLength": 1 },
+        "mission": { "type": "string", "minLength": 1 },
+        "scope": { "type": ["string", "null"] },
+        "transition": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+        "edges_to_siblings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/edge" }
+        },
+        "promises_made": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/promise" }
+        },
+        "promises_fulfilled": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "concepts_used": { "type": "array", "items": { "type": "string" } },
+        "density_type": {
+          "enum": ["abstract", "derivation", "example", "summary", "transition"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "edge": {
+      "type": "object",
+      "required": ["to_id", "relation"],
+      "properties": {
+        "to_id": { "type": "string", "minLength": 1 },
+        "relation": {
+          "enum": [
+            "builds_on",
+            "continues",
+            "contrasts",
+            "causes",
+            "parallel",
+            "elaborates"
+          ]
+        },
+        "anchor": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "promise": {
+      "type": "object",
+      "required": ["id", "text"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "text": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "concept": {
+      "type": "object",
+      "required": ["id", "term", "defined_at"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "term": { "type": "string", "minLength": 1 },
+        "banned_aliases": { "type": "array", "items": { "type": "string" } },
+        "defined_at": { "type": ["string", "null"] },
+        "depends_on": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

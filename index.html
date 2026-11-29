@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#eef2f0" />
+    <title>Manuscript IR Review</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script defer src="./assets/app.js"></script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="mark">M</span>
+          <div>
+            <h1>Manuscript IR Review</h1>
+            <p id="document-title"></p>
+          </div>
+        </div>
+        <div class="toolbar">
+          <span class="offline"><i></i>Offline analysis</span
+          ><button id="open-file" class="button">Open IR</button
+          ><button id="load-example" class="button">Load example</button
+          ><button id="export-report" class="button primary">
+            Download report</button
+          ><input
+            id="file-input"
+            type="file"
+            accept=".json,application/json"
+            hidden
+          />
+        </div>
+      </header>
+      <main class="workspace">
+        <aside class="tree-pane">
+          <div class="pane-title">
+            <div>
+              <small>STRUCTURE</small>
+              <h2>Logic tree</h2>
+            </div>
+            <span id="node-count"></span>
+          </div>
+          <div id="tree" class="tree-scroll"></div>
+        </aside>
+        <section class="review-pane">
+          <div id="summary" class="summary"></div>
+          <nav class="tabs" aria-label="Review views">
+            <button class="tab" data-tab="diagnostics" aria-selected="true">
+              Diagnostics <span id="finding-count" class="count"></span></button
+            ><button class="tab" data-tab="concepts" aria-selected="false">
+              Concept graph</button
+            ><button class="tab" data-tab="density" aria-selected="false">
+              Density</button
+            ><button class="tab" data-tab="impact" aria-selected="false">
+              Change impact
+            </button>
+          </nav>
+          <div id="view" class="view"></div>
+        </section>
+      </main>
+      <footer>
+        <span>Files stay in this browser. No text is uploaded.</span
+        ><span id="file-name"></span>
+      </footer>
+      <div id="toast" role="status" aria-live="polite"></div>
+    </div>
+  </body>
+</html>

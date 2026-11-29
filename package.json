@@ -1,0 +1,16 @@
+{
+  "name": "manuscript-ir-linter",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "description": "Offline manuscript IR review panel.",
+  "scripts": {
+    "build": "bun build src/main.ts --target browser --outfile assets/app.js",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json",
+    "test": "bun test",
+    "check": "bun run typecheck && bun test && bun run build"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
