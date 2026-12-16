@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/LKRCharon/manuscript-ir-linter/blob/main/schema/report-0.2.0.schema.json",
+  "title": "Manuscript IR Linter Unified Report 0.2.0",
+  "description": "Machine-readable audit report combining deterministic Manuscript IR checks and explainable LogicLint prose checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tool",
+    "schema_version",
+    "source",
+    "generated_at",
+    "ir_version",
+    "prose_profile",
+    "summary",
+    "findings",
+    "prose"
+  ],
+  "properties": {
+    "tool": { "const": "manuscript-ir-linter" },
+    "schema_version": { "const": "0.2.0" },
+    "source": { "type": "string" },
+    "generated_at": { "type": "string" },
+    "ir_version": { "type": "string" },
+    "prose_profile": { "enum": ["balanced", "logic", "technical", "off"] },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodes",
+        "concepts",
+        "errors",
+        "warnings",
+        "info",
+        "structure_findings",
+        "prose_findings",
+        "prose_score"
+      ],
+      "properties": {
+        "nodes": { "type": "integer", "minimum": 0 },
+        "concepts": { "type": "integer", "minimum": 0 },
+        "errors": { "type": "integer", "minimum": 0 },
+        "warnings": { "type": "integer", "minimum": 0 },
+        "info": { "type": "integer", "minimum": 0 },
+        "structure_findings": { "type": "integer", "minimum": 0 },
+        "prose_findings": { "type": "integer", "minimum": 0 },
+        "prose_score": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/finding" }
+    },
+    "prose": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/proseAnalysis" }]
+    }
+  },
+  "$defs": {
+    "span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end", "text"],
+      "properties": {
+        "start": { "type": "integer", "minimum": 0 },
+        "end": { "type": "integer", "minimum": 0 },
+        "text": { "type": "string" }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "layer", "severity", "message", "related_ids"],
+      "properties": {
+        "code": { "type": "string" },
+        "layer": { "enum": ["structure", "prose"] },
+        "severity": { "enum": ["error", "warning", "info"] },
+        "message": { "type": "string" },
+        "node_id": { "type": "string" },
+        "related_ids": { "type": "array", "items": { "type": "string" } },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "suggestion": { "type": "string" },
+        "why": { "type": "string" },
+        "source": { "type": "string" },
+        "spans": { "type": "array", "items": { "$ref": "#/$defs/span" } },
+        "prose_kind": {
+          "enum": [
+            "evidence",
+            "causal",
+            "drift",
+            "vague",
+            "pronoun",
+            "duplicate",
+            "paragraph",
+            "number",
+            "reference",
+            "tone"
+          ]
+        }
+      }
+    },
+    "proseAnalysis": {
+      "type": "object",
+      "required": ["version", "profile", "score", "paragraphs", "blocks", "issues", "metrics"],
+      "properties": {
+        "version": { "type": "string" },
+        "profile": { "enum": ["balanced", "logic", "technical"] },
+        "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "paragraphs": { "type": "array" },
+        "blocks": { "type": "array" },
+        "issues": { "type": "array" },
+        "metrics": { "type": "object" }
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "manuscript-ir-linter": {
+      "command": "node",
+      "args": [
+        "/absolute/path/to/manuscript-ir-linter/bin/manuscript-ir-linter-mcp.mjs"
+      ]
+    }
+  }
+}

@@ -1,4 +1,18 @@
-export const IR_VERSION = "0.1.0";
+import {
+  analyzeNodeBlocks,
+  type ActiveProseProfile,
+  type BlockKind,
+  type ProseAnalysis,
+  type ProseIssue,
+  type ProseIssueKind,
+  type ProseProfile,
+  type TextSpan,
+} from "./prose";
+
+export const IR_VERSION = "0.2.0";
+export const REPORT_SCHEMA_VERSION = "0.2.0";
+export const SUPPORTED_IR_VERSIONS = new Set(["0.1.0", "0.2.0"]);
+
 export type NodeKind = "book" | "chapter" | "section" | "paragraph";
 export type DensityType =
   | "abstract"
@@ -7,11 +21,14 @@ export type DensityType =
   | "summary"
   | "transition";
 export type Severity = "error" | "warning" | "info";
+export type FindingLayer = "structure" | "prose";
+
 export interface Edge {
   to_id: string;
   relation: string;
   anchor?: string;
 }
+
 export interface LogicNode {
   id: string;
   kind: NodeKind;
@@ -19,6 +36,10 @@ export interface LogicNode {
   mission?: string;
   scope?: string | null;
   transition?: string;
+  text?: string;
+  block_kind?: BlockKind;
+  line_start?: number;
+  line_end?: number;
   children?: LogicNode[];
   edges_to_siblings?: Edge[];
   promises_made?: { id: string; text: string }[];
@@ -26,6 +47,7 @@ export interface LogicNode {
   concepts_used?: string[];
   density_type?: DensityType;
 }
+
 export interface Concept {
   id: string;
   term: string;
@@ -33,22 +55,36 @@ export interface Concept {
   defined_at?: string | null;
   depends_on?: string[];
 }
+
+export interface ManuscriptAnalysisConfig {
+  max_new_concepts_per_node?: number;
+  max_abstract_streak?: number;
+  prose_profile?: ProseProfile;
+  check_mission?: boolean;
+}
+
 export interface ManuscriptIR {
   ir_version: string;
   document: LogicNode;
   concepts: Concept[];
-  analysis?: {
-    max_new_concepts_per_node?: number;
-    max_abstract_streak?: number;
-  };
+  analysis?: ManuscriptAnalysisConfig;
 }
+
 export interface Finding {
   code: string;
+  layer: FindingLayer;
   severity: Severity;
   message: string;
   node_id?: string;
   related_ids: string[];
+  confidence?: number;
+  suggestion?: string;
+  why?: string;
+  source?: string;
+  spans?: TextSpan[];
+  prose_kind?: ProseIssueKind;
 }
+
 export interface NodeRecord {
   id: string;
   node: LogicNode;
@@ -57,6 +93,7 @@ export interface NodeRecord {
   end: number;
   depth: number;
 }
+
 export interface AnalysisResult {
   findings: Finding[];
   nodes: NodeRecord[];
@@ -64,16 +101,47 @@ export interface AnalysisResult {
   concepts: Concept[];
   conceptById: Map<string, Concept>;
   conceptUses: Map<string, string[]>;
+  prose: ProseAnalysis | null;
+  proseProfile: ProseProfile;
 }
+
 export interface ImpactItem {
   node_id: string;
   reasons: string[];
 }
+
+export interface AnalyzeOptions {
+  proseProfile?: ProseProfile;
+  checkMission?: boolean;
+}
+
+export interface UnifiedAuditReport {
+  tool: "manuscript-ir-linter";
+  schema_version: typeof REPORT_SCHEMA_VERSION;
+  source: string;
+  generated_at: string;
+  ir_version: string;
+  prose_profile: ProseProfile;
+  summary: {
+    nodes: number;
+    concepts: number;
+    errors: number;
+    warnings: number;
+    info: number;
+    structure_findings: number;
+    prose_findings: number;
+    prose_score: number | null;
+  };
+  findings: Finding[];
+  prose: ProseAnalysis | null;
+}
+
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === "string";
 const arr = (v: unknown) => (Array.isArray(v) ? v : []);
+
 const allowedKinds = new Set(["book", "chapter", "section", "paragraph"]);
 const allowedDensity = new Set([
   "abstract",
@@ -82,6 +150,14 @@ const allowedDensity = new Set([
   "summary",
   "transition",
 ]);
+const allowedBlockKinds = new Set([
+  "paragraph",
+  "heading",
+  "list",
+  "quote",
+  "code",
+]);
+const allowedProseProfiles = new Set(["balanced", "logic", "technical", "off"]);
 const allowedRelations = new Set([
   "builds_on",
   "continues",
@@ -97,27 +173,83 @@ const childKind: Record<NodeKind, NodeKind | null> = {
   paragraph: null,
 };
 
-export function analyzeManuscript(input: unknown): AnalysisResult {
+const PROSE_CODE_MAP: Record<ProseIssueKind, string> = {
+  evidence: "PROSE_EVIDENCE_GAP",
+  causal: "PROSE_CAUSAL_JUMP",
+  drift: "PROSE_TOPIC_DRIFT",
+  vague: "PROSE_VAGUE_WORDING",
+  pronoun: "PROSE_AMBIGUOUS_PRONOUN",
+  duplicate: "PROSE_DUPLICATE_CLAIM",
+  paragraph: "PROSE_PARAGRAPH_STRUCTURE",
+  number: "PROSE_NUMBER_FORMAT",
+  reference: "PROSE_REFERENCE_GAP",
+  tone: "PROSE_TEMPLATE_TONE",
+};
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function findAliasMatches(text: string, alias: string): TextSpan[] {
+  const trimmed = alias.trim();
+  if (!trimmed) return [];
+  const isLatin = /^[A-Za-z0-9\s\-_./]+$/.test(trimmed);
+  const re = isLatin
+    ? new RegExp(`\\b${escapeRegExp(trimmed)}\\b`, "gi")
+    : new RegExp(escapeRegExp(trimmed), "g");
+  const spans: TextSpan[] = [];
+  for (const m of text.matchAll(re)) {
+    const start = m.index ?? 0;
+    spans.push({ start, end: start + m[0].length, text: m[0] });
+  }
+  return spans;
+}
+
+function mapProseSeverity(s: ProseIssue["severity"]): Severity {
+  if (s === "high" || s === "medium") return "warning";
+  return "info";
+}
+
+export function analyzeManuscript(
+  input: unknown,
+  options: AnalyzeOptions = {},
+): AnalysisResult {
   const findings: Finding[] = [],
     nodes: NodeRecord[] = [],
     nodeById = new Map<string, NodeRecord>(),
     concepts: Concept[] = [],
     conceptById = new Map<string, Concept>(),
     conceptUses = new Map<string, string[]>();
+
+  const config = isObj(input) && isObj(input.analysis) ? input.analysis : {};
+  const resolvedProfile: ProseProfile =
+    options.proseProfile ??
+    (isText(config.prose_profile) &&
+    allowedProseProfiles.has(config.prose_profile)
+      ? (config.prose_profile as ProseProfile)
+      : "balanced");
+  const checkMission =
+    options.checkMission ??
+    (typeof config.check_mission === "boolean" ? config.check_mission : true);
+
   const add = (
     code: string,
     severity: Severity,
     message: string,
     node_id?: string,
     related_ids: string[] = [],
+    extra: Partial<Finding> = {},
   ) =>
     findings.push({
       code,
+      layer: extra.layer ?? "structure",
       severity,
       message,
       ...(node_id ? { node_id } : {}),
       related_ids,
+      ...extra,
     });
+
   const empty = (): AnalysisResult => ({
     findings,
     nodes,
@@ -125,16 +257,19 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
     concepts,
     conceptById,
     conceptUses,
+    prose: null,
+    proseProfile: resolvedProfile,
   });
+
   if (!isObj(input)) {
     add("IR_ROOT_INVALID", "error", "The IR root must be a JSON object.");
     return empty();
   }
-  if (input.ir_version !== IR_VERSION)
+  if (!isText(input.ir_version) || !SUPPORTED_IR_VERSIONS.has(input.ir_version))
     add(
       "IR_VERSION_UNSUPPORTED",
       "error",
-      "Expected ir_version " + IR_VERSION + ".",
+      `Expected ir_version 0.1.0 or ${IR_VERSION}.`,
     );
   if (!isObj(input.document)) {
     add(
@@ -144,6 +279,7 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
     );
     return empty();
   }
+
   const walk = (value: unknown, parent: NodeRecord | null): void => {
     if (!isObj(value)) {
       add("NODE_INVALID", "error", "Expected a node object.", parent?.id);
@@ -180,8 +316,9 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
       );
     if (!isText(value.title) || !value.title.trim())
       add("NODE_TITLE_MISSING", "warning", "Node " + id + " has no title.", id);
-    if (!isText(value.mission) || !value.mission.trim())
+    if (checkMission && (!isText(value.mission) || !value.mission.trim()))
       add("MISSION_MISSING", "warning", "Node " + id + " has no mission.", id);
+
     for (const key of [
       "children",
       "concepts_used",
@@ -196,6 +333,7 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
           key + " on " + id + " must be an array.",
           id,
         );
+
     if (
       value.scope !== undefined &&
       value.scope !== null &&
@@ -205,6 +343,23 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
         "NODE_FIELD_INVALID",
         "error",
         "scope on " + id + " must be text or null.",
+        id,
+      );
+    if (value.text !== undefined && !isText(value.text))
+      add(
+        "NODE_FIELD_INVALID",
+        "error",
+        "text on " + id + " must be a string.",
+        id,
+      );
+    if (
+      value.block_kind !== undefined &&
+      !allowedBlockKinds.has(String(value.block_kind))
+    )
+      add(
+        "NODE_FIELD_INVALID",
+        "error",
+        "Unsupported block_kind on " + id + ".",
         id,
       );
     if (
@@ -217,6 +372,7 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
         "Unsupported density type on " + id + ".",
         id,
       );
+
     const rec: NodeRecord = {
       id,
       node: value as unknown as LogicNode,
@@ -238,6 +394,7 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
     rec.end = nodes.length - 1;
   };
   walk(input.document, null);
+
   if (!Array.isArray(input.concepts))
     add("CONCEPTS_INVALID", "error", "The IR must contain a concepts array.");
   for (const raw of arr(input.concepts)) {
@@ -294,6 +451,7 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
     conceptById.set(id, c);
     conceptUses.set(id, []);
   }
+
   for (const c of concepts) {
     if (!c.defined_at)
       add(
@@ -332,9 +490,13 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
           "Prerequisite " + dep.term + " is introduced after " + c.term + ".",
           own.id,
           [c.id, id],
+          {
+            suggestion: `Introduce "${dep.term}" before "${c.term}", or move the definition earlier.`,
+          },
         );
     }
   }
+
   for (const rec of nodes)
     for (const id of Array.isArray(rec.node.concepts_used)
       ? rec.node.concepts_used
@@ -359,8 +521,79 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
           c.term + " is used before its definition.",
           rec.id,
           [id, def.id],
+          {
+            suggestion: `Define "${c.term}" before node "${rec.id}" or add an explicit forward pointer.`,
+          },
         );
     }
+
+  // Synergy rule: Check Concept.banned_aliases against node text/title/mission
+  const conceptsWithAliases = concepts.filter(
+    (c) => Array.isArray(c.banned_aliases) && c.banned_aliases.length > 0,
+  );
+  if (conceptsWithAliases.length > 0) {
+    for (const rec of nodes) {
+      const textToCheck = isText(rec.node.text) ? rec.node.text : "";
+      const metaToCheck = [
+        isText(rec.node.title) ? rec.node.title : "",
+        isText(rec.node.mission) ? rec.node.mission : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      if (!textToCheck && !metaToCheck) continue;
+      for (const c of conceptsWithAliases) {
+        for (const alias of c.banned_aliases ?? []) {
+          if (!isText(alias) || !alias.trim()) continue;
+          const textSpans = textToCheck
+            ? findAliasMatches(textToCheck, alias)
+            : [];
+          const metaSpans =
+            textSpans.length === 0 && metaToCheck
+              ? findAliasMatches(metaToCheck, alias)
+              : [];
+          if (textSpans.length > 0 || metaSpans.length > 0) {
+            add(
+              "BANNED_ALIAS_USED",
+              "warning",
+              `Banned alias "${alias}" is used instead of canonical term "${c.term}".`,
+              rec.id,
+              [c.id],
+              {
+                spans: textSpans.length > 0 ? textSpans : undefined,
+                suggestion: `Replace "${alias}" with the canonical term "${c.term}".`,
+                why: "Consistent canonical terminology prevents concept drift across chapters.",
+                source: "Manuscript IR Terminology Rules",
+              },
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // Flag defined concepts never used or depended upon (info)
+  const dependedUpon = new Set<string>();
+  for (const c of concepts) {
+    for (const dep of Array.isArray(c.depends_on) ? c.depends_on : []) {
+      dependedUpon.add(dep);
+    }
+  }
+  for (const c of concepts) {
+    const uses = conceptUses.get(c.id) ?? [];
+    if (c.defined_at && uses.length === 0 && !dependedUpon.has(c.id)) {
+      add(
+        "CONCEPT_UNUSED",
+        "info",
+        `Concept "${c.term}" is defined at ${c.defined_at} but never referenced elsewhere.`,
+        nodeById.has(c.defined_at) ? c.defined_at : undefined,
+        [c.id],
+        {
+          suggestion: `Confirm whether "${c.term}" is needed or record its usages in concepts_used.`,
+        },
+      );
+    }
+  }
+
   const colors = new Map<string, number>(),
     cycles = new Set<string>();
   const visit = (id: string, stack: string[]): void => {
@@ -387,6 +620,7 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
     colors.set(id, 2);
   };
   concepts.forEach((c) => visit(c.id, []));
+
   for (const source of nodes)
     for (const edge of arr(source.node.edges_to_siblings)) {
       if (!isObj(edge) || !isText(edge.to_id)) {
@@ -434,6 +668,7 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
           [edge.to_id],
         );
     }
+
   const promises = new Map<string, { owner: NodeRecord; text: string }>(),
     fulfillments = new Map<string, NodeRecord[]>();
   for (const rec of nodes)
@@ -494,6 +729,9 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
         "Promise has no recorded fulfillment: " + p.text,
         p.owner.id,
         [id],
+        {
+          suggestion: `Fulfill promise "${id}" in a downstream node or remove the open commitment.`,
+        },
       );
       continue;
     }
@@ -517,6 +755,7 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
         at.map((x) => x.id),
       );
   }
+
   let scope: string | null = null;
   for (const rec of nodes) {
     const next = isText(rec.node.scope) ? rec.node.scope.trim() : "";
@@ -531,10 +770,14 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
         "warning",
         "Scope changes to " + next + " without a transition note.",
         rec.id,
+        [],
+        {
+          suggestion: `Add a transition explaining the shift from "${scope}" to "${next}".`,
+        },
       );
     if (next) scope = next;
   }
-  const config = isObj(input.analysis) ? input.analysis : {};
+
   const rawConceptLimit = config.max_new_concepts_per_node,
     limit =
       typeof rawConceptLimit === "number" &&
@@ -549,6 +792,7 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
       rawStreak > 0
         ? rawStreak
         : 2;
+
   for (const rec of nodes) {
     const count = concepts.filter((c) => c.defined_at === rec.id).length;
     if (count > limit)
@@ -557,8 +801,13 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
         "warning",
         count + " concepts are introduced here; limit is " + limit + ".",
         rec.id,
+        [],
+        {
+          suggestion: `Split definitions across paragraphs so no single node introduces more than ${limit} concepts.`,
+        },
       );
   }
+
   const descendant = (rec: NodeRecord, parent: NodeRecord) => {
     let id = rec.parentId;
     while (id) {
@@ -590,6 +839,11 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
               streakLimit +
               " abstract or derivation paragraphs occur without an example.",
             rec.id,
+            [],
+            {
+              suggestion:
+                "Insert a worked example, numerical case, or concrete illustration to break the abstract streak.",
+            },
           );
           reported = true;
         }
@@ -599,14 +853,64 @@ export function analyzeManuscript(input: unknown): AnalysisResult {
       }
     }
   }
-  return { findings, nodes, nodeById, concepts, conceptById, conceptUses };
+
+  // Layer 2: Micro Prose & Argument Analysis (absorbed from LogicLint)
+  let prose: ProseAnalysis | null = null;
+  if (resolvedProfile !== "off") {
+    const textBlocks = nodes
+      .filter((rec) => isText(rec.node.text) && rec.node.text.trim().length > 0)
+      .map((rec) => ({
+        nodeId: rec.id,
+        kind: (rec.node.block_kind && allowedBlockKinds.has(rec.node.block_kind)
+          ? rec.node.block_kind
+          : "paragraph") as BlockKind,
+        text: rec.node.text!.trim(),
+        lineStart: rec.node.line_start,
+        lineEnd: rec.node.line_end,
+      }));
+    if (textBlocks.length > 0) {
+      prose = analyzeNodeBlocks(
+        textBlocks,
+        resolvedProfile as ActiveProseProfile,
+      );
+      for (const issue of prose.issues) {
+        add(
+          PROSE_CODE_MAP[issue.kind],
+          mapProseSeverity(issue.severity),
+          `${issue.title} — ${issue.detail}`,
+          issue.nodeId,
+          [],
+          {
+            layer: "prose",
+            confidence: issue.confidence,
+            suggestion: issue.suggestion,
+            why: issue.why,
+            source: issue.source,
+            spans: issue.spans,
+            prose_kind: issue.kind,
+          },
+        );
+      }
+    }
+  }
+
+  return {
+    findings,
+    nodes,
+    nodeById,
+    concepts,
+    conceptById,
+    conceptUses,
+    prose,
+    proseProfile: resolvedProfile,
+  };
 }
 
 export function findImpact(
   a: AnalysisResult,
   targetId: string,
   kind?: "node" | "concept",
-): { node_id: string; reasons: string[] }[] {
+): ImpactItem[] {
   const seed = kind === "concept" ? undefined : a.nodeById.get(targetId),
     concept = kind === "node" ? undefined : a.conceptById.get(targetId);
   if (!seed && !concept) return [];
@@ -673,6 +977,7 @@ export function findImpact(
     .filter((n) => reasons.has(n.id))
     .map((n) => ({ node_id: n.id, reasons: [...reasons.get(n.id)!] }));
 }
+
 export function countBySeverity(items: Finding[]): Record<Severity, number> {
   return items.reduce<Record<Severity, number>>(
     (a, x) => {
@@ -681,4 +986,43 @@ export function countBySeverity(items: Finding[]): Record<Severity, number> {
     },
     { error: 0, warning: 0, info: 0 },
   );
+}
+
+export function countByLayer(items: Finding[]): Record<FindingLayer, number> {
+  return items.reduce<Record<FindingLayer, number>>(
+    (a, x) => {
+      a[x.layer]++;
+      return a;
+    },
+    { structure: 0, prose: 0 },
+  );
+}
+
+export function createUnifiedReport(
+  ir: ManuscriptIR,
+  result: AnalysisResult,
+  source: string,
+): UnifiedAuditReport {
+  const sev = countBySeverity(result.findings);
+  const layer = countByLayer(result.findings);
+  return {
+    tool: "manuscript-ir-linter",
+    schema_version: REPORT_SCHEMA_VERSION,
+    source,
+    generated_at: new Date().toISOString(),
+    ir_version: ir.ir_version,
+    prose_profile: result.proseProfile,
+    summary: {
+      nodes: result.nodes.length,
+      concepts: result.concepts.length,
+      errors: sev.error,
+      warnings: sev.warning,
+      info: sev.info,
+      structure_findings: layer.structure,
+      prose_findings: layer.prose,
+      prose_score: result.prose ? result.prose.score : null,
+    },
+    findings: result.findings,
+    prose: result.prose,
+  };
 }

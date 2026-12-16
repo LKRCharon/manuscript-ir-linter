@@ -1,5 +1,5 @@
 {
-  "ir_version": "0.1.0",
+  "ir_version": "0.2.0",
   "document": {
     "id": "book",
     "kind": "book",
@@ -39,7 +39,8 @@
                 "title": "Attacker capabilities",
                 "mission": "Bound what the attacker can observe and change.",
                 "density_type": "abstract",
-                "scope": "Scoring-stage red-green watermarking"
+                "scope": "Scoring-stage red-green watermarking",
+                "text": "We model a black-box adversary who queries a watermarked language model and edits outputs before detection. The attacker does not know the secret hash key but can observe token distributions across repeated queries."
               },
               {
                 "id": "p-score",
@@ -48,7 +49,8 @@
                 "mission": "Introduce the scoring operation.",
                 "density_type": "derivation",
                 "concepts_used": ["theft-attack"],
-                "scope": "Scoring-stage red-green watermarking"
+                "scope": "Scoring-stage red-green watermarking",
+                "text": "During decoding, the watermark shifts logits on a pseudorandom green token partition. A theft attack estimates these partition preferences from query logs, whereas naïve model copying ignores the token-level scoring rule."
               },
               {
                 "id": "p-example",
@@ -58,7 +60,8 @@
                 "density_type": "example",
                 "concepts_used": ["green-list-bias"],
                 "promises_fulfilled": ["promise-two-stages"],
-                "scope": "Scoring-stage red-green watermarking"
+                "scope": "Scoring-stage red-green watermarking",
+                "text": "In our 500-prompt experiment, raising the green-list bias delta from 1.0 to 2.0 increased the detection z-score from 3.4 to 6.8 across both attack stages while keeping perplexity within 0.4 points of the baseline."
               }
             ]
           },
@@ -81,7 +84,8 @@
                 "mission": "State the case requiring follow-up.",
                 "density_type": "abstract",
                 "concepts_used": ["theft-assisted-erasure"],
-                "scope": "Scoring-stage red-green watermarking"
+                "scope": "Scoring-stage red-green watermarking",
+                "text": "It is worth noting that theft-assisted erasure significantly weakens naive detectors. Therefore, every production deployment should immediately adopt dual-stage defenses."
               }
             ]
           }
@@ -107,7 +111,8 @@
                 "mission": "Introduce concepts required by the mechanism.",
                 "density_type": "abstract",
                 "concepts_used": ["theft-attack", "green-list-bias"],
-                "scope": "Auxiliary erasure under a different observation model"
+                "scope": "Auxiliary erasure under a different observation model",
+                "text": "Auxiliary erasure builds on a prior theft attack estimate and targets the green-list bias directly. It assumes an external rewriting model with a bounded token edit budget."
               },
               {
                 "id": "p-mechanism",
@@ -121,7 +126,8 @@
                   "erasure-window",
                   "auxiliary-budget"
                 ],
-                "scope": "Auxiliary erasure under a different observation model"
+                "scope": "Auxiliary erasure under a different observation model",
+                "text": "Within each erasure window, the attacker replaces high-bias tokens up to the auxiliary budget. Because the erasure limit scales linearly with window width, theorem bounds link edit cost to residual z-score."
               },
               {
                 "id": "p-mechanism-example",
@@ -129,7 +135,8 @@
                 "title": "Numerical example",
                 "mission": "Show one concrete application.",
                 "density_type": "example",
-                "scope": "Auxiliary erasure under a different observation model"
+                "scope": "Auxiliary erasure under a different observation model",
+                "text": "On a 200-token sample with a 15% auxiliary budget, replacing 30 high-bias tokens reduced the detector z-score from 6.2 to 2.1 while preserving semantic similarity at 0.91."
               }
             ]
           }
@@ -180,6 +187,7 @@
   ],
   "analysis": {
     "max_new_concepts_per_node": 3,
-    "max_abstract_streak": 1
+    "max_abstract_streak": 1,
+    "prose_profile": "balanced"
   }
 }

@@ -1,68 +1,188 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#eef2f0" />
-    <title>Manuscript IR Review</title>
-    <link rel="stylesheet" href="./styles.css" />
-    <script defer src="./assets/app.js"></script>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>MIL — 文稿结构与逻辑校样台</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b1d24'/%3E%3Cpath d='M7 23V9h3.1l5.9 8.7L21.9 9H25v14h-2.9v-9.4L16.7 22h-1.4L9.9 13.6V23H7z' fill='%23f6f4ef'/%3E%3Ccircle cx='25' cy='9' r='2.4' fill='%233b5bdb'/%3E%3C/svg%3E"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("site-theme");
+          var system = window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+          document.documentElement.dataset.theme =
+            saved === "dark" || saved === "light" ? saved : system;
+        } catch (e) {
+          document.documentElement.dataset.theme = "light";
+        }
+      })();
+    </script>
+    <link rel="stylesheet" href="./styles.css?v=0.5.1" />
+    <script defer src="./assets/app.js?v=0.5.1"></script>
   </head>
   <body>
-    <div class="app">
-      <header class="topbar">
-        <div class="brand">
-          <span class="mark">M</span>
-          <div>
-            <h1>Manuscript IR Review</h1>
-            <p id="document-title"></p>
+    <div class="shell">
+      <header class="edge-top">
+        <div class="brand-cluster">
+          <a class="home-link" href="/" title="limen.codes" aria-label="limen.codes">Limen</a>
+          <span class="slash" aria-hidden="true">/</span>
+          <span class="wordmark">MIL<span class="dot" aria-hidden="true">.</span></span>
+          <div class="source-picker">
+            <select id="example-select" class="ghost-select" aria-label="切换示例"></select>
           </div>
         </div>
-        <div class="toolbar">
-          <span class="offline"><i></i>Offline analysis</span
-          ><button id="open-file" class="button">Open IR</button
-          ><button id="load-example" class="button">Load example</button
-          ><button id="export-report" class="button primary">
-            Download report</button
-          ><input
+
+        <nav class="edge-actions" aria-label="工作台操作">
+          <select id="profile-select" class="ghost-select profile-select" aria-label="检查模式"></select>
+          <button id="toggle-editor" class="action-btn primary" type="button">粘贴我的文稿</button>
+          <button id="open-file" class="action-btn" type="button">导入文件</button>
+          <div class="export-menu" id="export-menu">
+            <button
+              id="export-trigger"
+              class="action-btn"
+              type="button"
+              aria-expanded="false"
+              aria-haspopup="menu"
+            >
+              导出
+            </button>
+            <div id="export-popover" class="popover" role="menu" hidden>
+              <button id="export-report" class="popover-item" role="menuitem" type="button">
+                HTML 审稿报告
+              </button>
+              <button id="export-json" class="popover-item" role="menuitem" type="button">
+                JSON 诊断报告
+              </button>
+              <button id="export-ir" class="popover-item" role="menuitem" type="button">
+                Manuscript IR JSON
+              </button>
+            </div>
+          </div>
+          <button id="lang-toggle" class="action-btn lang-btn" type="button" title="Switch language">
+            EN
+          </button>
+          <button
+            id="theme-toggle"
+            class="theme-dot"
+            type="button"
+            aria-label="切换明暗"
+            title="切换明暗"
+          >
+            <span aria-hidden="true"></span>
+          </button>
+          <input
             id="file-input"
+            type="file"
+            accept=".json,.md,.markdown,.txt,.tex,application/json,text/markdown,text/plain"
+            hidden
+          />
+          <input
+            id="adapt-exemplar-file"
+            type="file"
+            accept=".tex,.md,.markdown,.txt,.json"
+            hidden
+          />
+          <input
+            id="adapt-target-file"
+            type="file"
+            accept=".tex,.md,.markdown,.txt,.json"
+            hidden
+          />
+          <input
+            id="deep-audit-file"
             type="file"
             accept=".json,application/json"
             hidden
           />
-        </div>
+        </nav>
       </header>
-      <main class="workspace">
-        <aside class="tree-pane">
-          <div class="pane-title">
-            <div>
-              <small>STRUCTURE</small>
-              <h2>Logic tree</h2>
+
+      <section id="editor-drawer" class="editor-drawer" hidden>
+        <div class="editor-inner">
+          <div class="editor-bar">
+            <div class="editor-meta">
+              <span id="editor-kind-badge" class="mono-pill">IR</span>
+              <span id="editor-file-label" class="muted-label"></span>
             </div>
-            <span id="node-count"></span>
+            <div class="editor-controls">
+              <button id="editor-template" class="action-btn" type="button">插入 Markdown 模板</button>
+              <button id="editor-clear" class="action-btn" type="button">清空</button>
+              <button id="editor-close" class="action-btn" type="button">收起</button>
+              <button id="editor-run" class="action-btn primary" type="button">
+                立即检查 <kbd>⌘↵</kbd>
+              </button>
+            </div>
           </div>
-          <div id="tree" class="tree-scroll"></div>
+          <textarea
+            id="source-editor"
+            class="source-editor"
+            spellcheck="false"
+            placeholder="直接粘贴 Markdown 论文、技术方案或 Manuscript IR JSON..."
+          ></textarea>
+        </div>
+      </section>
+
+      <main class="desk">
+        <aside class="outline-rail" aria-label="文档逻辑树">
+          <div class="rail-head">
+            <span id="rail-title" class="rail-label">目录</span>
+            <span id="node-count" class="rail-count"></span>
+          </div>
+          <div id="tree" class="outline-scroll"></div>
+          <div class="rail-foot">
+            <span id="file-name" class="rail-file"></span>
+            <span id="offline-dot" class="offline-indicator"><i></i>本地离线</span>
+          </div>
         </aside>
-        <section class="review-pane">
-          <div id="summary" class="summary"></div>
-          <nav class="tabs" aria-label="Review views">
-            <button class="tab" data-tab="diagnostics" aria-selected="true">
-              Diagnostics <span id="finding-count" class="count"></span></button
-            ><button class="tab" data-tab="concepts" aria-selected="false">
-              Concept graph</button
-            ><button class="tab" data-tab="density" aria-selected="false">
-              Density</button
-            ><button class="tab" data-tab="impact" aria-selected="false">
-              Change impact
+
+        <section class="canvas">
+          <header class="masthead">
+            <div class="masthead-main">
+              <h1 id="document-title" class="doc-title"></h1>
+              <div id="summary" class="stat-line"></div>
+            </div>
+            <div id="sample-hint" class="sample-hint"></div>
+          </header>
+
+          <nav class="tab-bar" aria-label="审稿视图">
+            <button class="tab" data-tab="diagnostics" aria-selected="true" type="button">
+              <span data-i18n="tab_diagnostics">诊断</span>
+              <span id="finding-count" class="tab-num"></span>
+            </button>
+            <button class="tab" data-tab="argument" aria-selected="false" type="button">
+              <span data-i18n="tab_argument">校样</span>
+              <span id="prose-badge" class="tab-num"></span>
+            </button>
+            <button class="tab" data-tab="adapt" aria-selected="false" type="button">
+              <span data-i18n="tab_adapt">范本适配</span>
+            </button>
+            <button class="tab" data-tab="concepts" aria-selected="false" type="button">
+              <span data-i18n="tab_concepts">概念</span>
+              <span id="concept-count" class="tab-num"></span>
+            </button>
+            <button class="tab" data-tab="density" aria-selected="false" type="button">
+              <span data-i18n="tab_density">密度</span>
+            </button>
+            <button class="tab" data-tab="impact" aria-selected="false" type="button">
+              <span data-i18n="tab_impact">影响</span>
+            </button>
+            <button class="tab tab-guide" data-tab="guide" aria-selected="false" type="button">
+              <span data-i18n="tab_guide">怎么用 · AI</span>
             </button>
           </nav>
-          <div id="view" class="view"></div>
+
+          <div id="inspector" class="excerpt"></div>
+          <div id="view" class="view-body"></div>
         </section>
       </main>
-      <footer>
-        <span>Files stay in this browser. No text is uploaded.</span
-        ><span id="file-name"></span>
-      </footer>
+
       <div id="toast" role="status" aria-live="polite"></div>
     </div>
   </body>

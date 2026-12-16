@@ -1,37 +1,187 @@
-# Manuscript IR Linter
+<div align="center">
 
-面向长篇论文与教材的离线审稿面板。导入结构化 IR JSON，在浏览器中检查逻辑树、术语定义顺序、承诺兑现、作用域切换、抽象密度与变更影响，并可导出独立的 `audit-report.html`。
+# Manuscript IR Linter (MIL)
 
-Static HTML + TypeScript. Analysis runs in the browser; manuscript text is not uploaded.
+**中文** | [English](README.en.md)
 
-## 使用
+### 面向学术论文、教材章节、技术文档与 AI 草稿的逻辑单测与范本适配工作台
 
-直接打开仓库根目录的 `index.html`。点击 **Open IR** 导入 JSON；**Load example** 会载入带有示例诊断的水印论文 IR。审稿视图包含诊断列表、概念依赖、密度条与变更影响清单。**Download report** 保存包含诊断、逻辑树、概念关系和 IR 快照的独立 HTML 文件。
+**在线离线工作台：[https://limen.codes/mil/](https://limen.codes/mil/)**（纯静态本地运行，零上传、零浏览器 API Key）
 
-样例故意包含未定义先使用、作用域跳变、悬空承诺和概念过载，便于检查诊断链路。
+融合原 [LogicLint](https://github.com/LKRCharon/logiclint) 段落论证检查与 Manuscript IR 宏观结构审计，支持 **Markdown / LaTeX / IR JSON**，并采用 **「纯静态可视化前端 + 深度语义 MCP / CLI / Skill」** 混合架构。
 
-## IR 0.1.0
+</div>
 
-文档节点按 `book > chapter > section > paragraph` 嵌套。概念用 `defined_at` 指定首次定义；`used_at` 从各节点的 `concepts_used` 汇总。承诺通过 `promises_made: [{id,text}]` 创建，由后续节点的 `promises_fulfilled: [id]` 兑现。衔接边放在源节点的 `edges_to_siblings`，通过 `to_id` 指向同级节点。完整样例见 [examples/demo.json](examples/demo.json)。
+---
 
-密度类型为 `abstract`、`derivation`、`example`、`summary`、`transition`。概念数和连续抽象/推导段落阈值可在 `analysis` 中配置。
+## 核心能力一览
 
-## 规则边界
+- **双层逻辑单测（Macro IR + Micro LogicLint）**：同时检查跨章节硬性结构错误（先用后定义、依赖成环、禁用别名、悬空承诺、作用域跳变、连续抽象过长、变更影响面）与段内论证缺口（缺依据、因果跳步、主题漂移、宽泛词、引用/数字规范）。
+- **句级 7 角色通用逻辑着色**：逐句识别 **动机与目标 / 定义与机制 / 步骤与操作 / 例证与实测 / 解读与推演 / 对比与权衡 / 边界与局限**，展示全文逻辑 DNA 占比条与「代码→结果 / 例证→解读 / 实证落地」三项闭环指标，支持点击任意色块或句子跨栏联动聚焦。
+- **范本逻辑提取 → 当前稿适配对比**：给一篇写好的范文（支持 LaTeX `\section` 精准切片，如 `--section 实践与应用`），自动提取结构骨架并对比当前稿，给出对齐度评分、**顺序反转检测**（如把前端演示放在代码调用前面）、**条件模块适配**（如 `--no-frontend` 标记无前端章节不扣缺失分）以及 P0/P1/P2 改稿清单。
+- **混合架构深度语义审稿（零浏览器 API Key）**：前端保持 100% 纯静态离线；需要超越规则的深层语义推理（隐含前提、作用域漂移、隐式逻辑跳步、支持边图谱与逐段改写建议）时，由 IDE / Claude / Codex / Antigravity 调用内置 **MCP Server / CLI / Skill** 生成并校验 `deep-logic-audit.json`，直接拖进网页即可交互可视化。
 
-0.1.0 检查显式编码的结构、引用完整性、概念依赖循环与先用后定义、承诺位置、scope 跳变、概念密度、抽象段落连贯长度及变更影响。它不判断自然语言论证是否正确、mission 是否服务父节点、scope 文本是否语义越界，也不解析 LaTeX 或调用大模型。抽取阶段由外部流程生成 IR；本项目负责确定性的结构检查和审稿呈现。
+---
 
-## 开发
+## 混合架构：一套核心，四种入口
 
-需要 Bun。浏览器运行时没有第三方依赖。
-
-```sh
-bun install
-bun run check
+```mermaid
+flowchart LR
+    IN["Markdown / LaTeX (.tex)<br/>Manuscript IR JSON"] --> ENG["统一零依赖引擎<br/>IR 结构 · LogicLint 论证 · 7角色句级着色 · 范本适配"]
+    ENG --> WEB["纯静态离线前端<br/>limen.codes/mil/ · index.html<br/>毫秒快检 · 句级着色 · 离线渲染 AI JSON"]
+    ENG --> MCP["Stdio MCP Server<br/>9 Tools · 5 Resources · 5 Prompts"]
+    ENG --> CLI["零依赖 CLI<br/>lint · blueprint · adapt · deep-packet · validate-deep"]
+    MCP -. 深度语义逻辑协议 .-> SKILL["Agent Skill<br/>SKILL.md + deep-logic-protocol.md"]
+    CLI -. 深度语义逻辑协议 .-> SKILL
+    SKILL -- "校验落盘 deep-logic-audit.json" --> WEB
 ```
 
-## JSON Schema
+| 入口 | 面向谁 | 启动 / 使用方式 | 擅长什么 |
+| --- | --- | --- | --- |
+| **纯静态离线工作台** | 人类作者 / 审稿人 | 打开 [limen.codes/mil/](https://limen.codes/mil/) 或本地 [`index.html`](index.html) | 毫秒级结构/论证校样、7 角色句级着色、双栏范本对比、条件模块开关、拖入 `deep-logic-audit.json` 离线查看 AI 深度审稿 |
+| **MCP Server (stdio)** | Claude Desktop、Cursor、Codex、Antigravity | `node bin/manuscript-ir-linter-mcp.mjs`（或 `manuscript-ir-linter mcp`） | 9 个工具 + 5 个资源 + 5 个提示词，驱动 AI 完成确定性审计与深度语义逻辑抽取/改写 |
+| **零依赖 CLI** | 开发者 / CI / 终端 Agent | `node bin/manuscript-ir-linter.mjs`（或 `bun run lint`） | `lint`、`blueprint`、`adapt`（含 `--no-frontend` / `--optional`）、`deep-packet`、`validate-deep`、`rules`、`mcp` |
+| **Agent Skill** | 支持 Agent Skills 的智能体 | [`skills/manuscript-ir-linter/SKILL.md`](skills/manuscript-ir-linter/SKILL.md) | 规范 AI 的保守审稿与深度改稿流程：先跑结构与影响面、不编造 API/数字、未知处显式标 `待核验事实` |
 
-Version 0.1.0 is defined in [schema/manuscript-ir-0.1.0.schema.json](schema/manuscript-ir-0.1.0.schema.json).
+---
+
+## 快速开始
+
+### 1. 给人用：纯静态离线工作台
+
+直接访问 **[https://limen.codes/mil/](https://limen.codes/mil/)**，或在本地浏览器打开 [`index.html`](index.html)（macOS 可运行 `open index.html`）：
+
+- **直接粘贴或拖入**：支持 `.md`、`.tex`、`.txt`、Manuscript IR `.json`，以及 AI 生成的 `deep-logic-audit.json`（自动识别并切换到「AI 深度逻辑」视图）。
+- **六大工作视图**：
+  - **诊断**：按严重度与层级（结构 / 论证）筛选，点击定位原文命中片段。
+  - **校样**：支持「错误批注」与「逻辑着色」双模式切换，单篇文稿也能做 7 角色句级着色。
+  - **范本适配**：支持「本地快检」（含条件模块开关 `无前端演示` / `无批量评测` / `无阈值校准`、顺序倒置告警、7 角色 DNA 对比与双栏句级着色）与「AI 深度逻辑」（离线渲染 MCP 生成的深度语义漏洞、支持边与逐段改写对照）。
+  - **概念 / 密度 / 影响**：概念依赖与禁用别名表、章节抽象密度节奏条、改稿前下游影响面传播。
+- **默认中文 + 一键切换 EN**：明暗主题自动跟随系统或与 `limen.codes` 同步。
+
+---
+
+### 2. 给 AI 用：MCP Server（9 Tools · 5 Resources · 5 Prompts）
+
+已预构建为单文件零依赖可执行入口 [`bin/manuscript-ir-linter-mcp.mjs`](bin/manuscript-ir-linter-mcp.mjs)（完整示例见 [`docs/mcp-config.example.json`](docs/mcp-config.example.json)）：
+
+```json
+{
+  "mcpServers": {
+    "manuscript-ir-linter": {
+      "command": "node",
+      "args": [
+        "/绝对路径/manuscript-ir-linter/bin/manuscript-ir-linter-mcp.mjs"
+      ]
+    }
+  }
+}
+```
+
+| 类别 | 名称 | 说明 |
+| --- | --- | --- |
+| **深度语义工具** | `prepare_deep_logic_packet` | 生成编号句包（`T1..Tm` / `E1..En`）+ 本地规则基线 + 深度语义评审指令（支持 `section_filter` 与 `optional_moves`） |
+| **深度语义工具** | `save_deep_logic_audit` | 严格校验 AI 产出的 `mil_deep_logic_audit` JSON，计算统计并落盘 JSON（可拖进网页）与独立离线 HTML |
+| **范本适配工具** | `extract_logic_blueprint` / `compare_to_blueprint` | 提取范本骨架并对比目标稿（含顺序反转检测与条件模块 `optional_moves`） |
+| **结构与论证工具** | `lint_manuscript` / `compile_markdown_to_ir` / `analyze_impact` / `export_audit_report` / `list_rules` | 双层检查、Markdown 编译 IR、改稿下游影响分析、导出独立 HTML、查询规则目录 |
+| **内置 Prompts** | `deep_semantic_audit`、`deep_adapt_to_exemplar`、`review_manuscript`、`plan_safe_edit`、`adapt_to_exemplar` | 一键触发对应工作流 |
+| **内置 Resources** | `ir-0.2.0`、`report-0.2.0`、`semantic-logic-0.1.0`、`rules/catalog`、`guide/workflow` | Schema 契约、规则表与保守审稿规范 |
+
+---
+
+### 3. 给脚本 / CI / 终端 Agent 用：零依赖 CLI
+
+支持 Node.js 或 Bun 直接运行，永不修改源文件：
+
+```bash
+# 1. 双层检查 Markdown / LaTeX / IR JSON
+node bin/manuscript-ir-linter.mjs --profile technical chapter7.tex
+node bin/manuscript-ir-linter.mjs --json --layer structure --fail-on error examples/demo.json
+
+# 2. 提取范本逻辑骨架 & 对比目标稿（支持 LaTeX 节切片与无前端条件适配）
+node bin/manuscript-ir-linter.mjs blueprint --section 实践与应用 chapter6.tex
+node bin/manuscript-ir-linter.mjs adapt --section 实践与应用 --no-frontend --format markdown chapter6.tex chapter7.tex
+
+# 3. 深度语义逻辑协议（给无 MCP 的命令行 Agent 使用）
+node bin/manuscript-ir-linter.mjs deep-packet --section 实践与应用 chapter7.tex chapter6.tex > packet.json
+node bin/manuscript-ir-linter.mjs validate-deep --html deep-report.html deep-logic-audit.json
+
+# 4. 改稿前查影响面 / 编译 IR / 导出独立 HTML / 启动 stdio MCP
+node bin/manuscript-ir-linter.mjs --impact theft-attack examples/demo.json
+node bin/manuscript-ir-linter.mjs --emit-ir draft.md > manuscript.ir.json
+node bin/manuscript-ir-linter.mjs --html audit-report.html examples/demo.json
+node bin/manuscript-ir-linter.mjs mcp
+```
+
+**检查模式（`--profile`）**：`balanced`（默认）· `logic`（纯论证结构）· `technical`（技术文档数字与引用规范）· `off`（仅确定性 IR 结构）。
+
+---
+
+### 4. Agent Skill
+
+将 [`skills/manuscript-ir-linter/`](skills/manuscript-ir-linter/) 复制或软链接到你的 Agent Skills 目录即可启用：
+
+```bash
+ln -s /绝对路径/manuscript-ir-linter/skills/manuscript-ir-linter ~/.agents/skills/manuscript-ir-linter
+```
+
+包含渐进式参考文档：
+- [`SKILL.md`](skills/manuscript-ir-linter/SKILL.md) — 混合架构与 MCP/CLI 调度流程
+- [`references/deep-logic-protocol.md`](skills/manuscript-ir-linter/references/deep-logic-protocol.md) — 深度语义 7 角色、支持边与 7 类深层逻辑漏洞规范
+- [`references/rules.md`](skills/manuscript-ir-linter/references/rules.md) — 宏观 IR 与微观 LogicLint 规则速查
+- [`references/ir-directives.md`](skills/manuscript-ir-linter/references/ir-directives.md) — Markdown 内联 `<!-- ir:... -->` 指令语法
+
+---
+
+## Manuscript IR 0.2.0 与 Markdown 内联注解
+
+普通 Markdown / LaTeX 无需任何注解即可直接检查；在 Markdown 中按需插入标准 HTML 注释（渲染会自动忽略），即可激活跨章节概念顺序、禁用别名、承诺与作用域检查：
+
+```markdown
+## 1. 现状与目标
+<!-- ir:scope 旧版单机缓存架构 -->
+<!-- ir:promise id=p-rollback text="说明回滚窗口与数据一致性保障" -->
+
+本节引入核心约束。
+<!-- ir:use cache-fence -->
+
+## 2. 迁移执行
+<!-- ir:scope 多区域双写架构 -->
+<!-- ir:transition 从单机架构切换到多区域双写前，需要先说明写冲突边界。 -->
+
+### 2.1 核心机制
+<!-- ir:concept id=cache-fence term="缓存围栏" banned="旧锁机制" depends_on="lease-token" -->
+<!-- ir:fulfill p-rollback -->
+<!-- ir:density derivation -->
+```
+
+- JSON Schemas：[`manuscript-ir-0.2.0.schema.json`](schema/manuscript-ir-0.2.0.schema.json)（100% 兼容 [`0.1.0`](schema/manuscript-ir-0.1.0.schema.json)）、[`report-0.2.0.schema.json`](schema/report-0.2.0.schema.json)、[`semantic-logic-0.1.0.schema.json`](schema/semantic-logic-0.1.0.schema.json)。
+
+---
+
+## 设计原则与边界
+
+1. **纯静态离线优先**：浏览器工作台零后端、零上传、零 API Key；本地规则引擎确定且可复现。
+2. **明确区分规则基线与深度语义**：本地引擎负责毫秒级结构硬错、显式论证信号、7 角色着色与范本顺序/覆盖对齐；隐含前提与深层语义漏洞交由本地 MCP/Skill 驱动的大模型推理，再由确定性 Schema 严格校验并回到离线前端可视化。
+3. **事实保守原则**：工具与 Skill 均拒绝编造 CLI 参数、API 或实验数值，所有未核验事实必须显式列在 `factual_checks_needed` / `TODO` 中交由人类作者确认。详见 [RESEARCH.md](RESEARCH.md)。
+
+---
+
+## 开发与验证
+
+需要 [Bun](https://bun.sh/)（**零第三方运行时依赖**，仅 `typescript` 与 `@types/node` 为开发依赖）：
+
+```bash
+bun install
+
+# 类型检查 + 构建（Web / CLI / MCP）+ 21 项单元与端到端测试 + 14 组规则回归评测
+bun run check
+
+# 单独运行回归夹具评测
+bun run evaluate
+```
+
+---
 
 ## License
 

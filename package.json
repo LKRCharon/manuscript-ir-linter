@@ -1,16 +1,44 @@
 {
   "name": "manuscript-ir-linter",
-  "version": "0.1.0",
+  "version": "0.5.1",
   "private": false,
   "type": "module",
-  "description": "Offline manuscript IR review panel.",
+  "description": "Offline two-layer logic & structure linter, 7-role sentence colorizer, exemplar-to-target adapter, and deep-semantic MCP/CLI/Skill suite for Markdown, LaTeX, and Manuscript IR.",
+  "keywords": [
+    "manuscript",
+    "ir",
+    "linter",
+    "logiclint",
+    "mcp",
+    "model-context-protocol",
+    "agent-skill",
+    "reasoning",
+    "text-analysis",
+    "ai-writing",
+    "ai-agent",
+    "technical-writing",
+    "typescript"
+  ],
+  "bin": {
+    "manuscript-ir-linter": "./bin/manuscript-ir-linter.mjs",
+    "manuscript-ir-linter-mcp": "./bin/manuscript-ir-linter-mcp.mjs",
+    "logiclint": "./bin/manuscript-ir-linter.mjs"
+  },
   "scripts": {
-    "build": "bun build src/main.ts --target browser --outfile assets/app.js",
+    "build:web": "bun build src/main.ts --target browser --outfile assets/app.js",
+    "build:cli": "bun build src/cli.ts --target node --outfile bin/manuscript-ir-linter.mjs",
+    "build:mcp": "bun build src/mcp.ts --target node --outfile bin/manuscript-ir-linter-mcp.mjs",
+    "build": "bun run build:web && bun run build:cli && bun run build:mcp",
+    "lint": "bun run src/cli.ts",
+    "mcp": "bun run src/mcp.ts",
+    "evaluate": "bun run scripts/evaluate-fixtures.ts",
+    "deploy:limen": "bash scripts/deploy-limen.sh",
     "typecheck": "bun x tsc --noEmit -p tsconfig.json",
     "test": "bun test",
-    "check": "bun run typecheck && bun test && bun run build"
+    "check": "bun run typecheck && bun run build && bun test && bun run evaluate"
   },
   "devDependencies": {
+    "@types/node": "^22.10.2",
     "typescript": "^5.9.3"
   }
 }

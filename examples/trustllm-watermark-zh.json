@@ -1,0 +1,270 @@
+{
+  "ir_version": "0.2.0",
+  "document": {
+    "id": "trustllm-ch7",
+    "kind": "book",
+    "title": "TrustLLM 第七章：生成内容溯源（文本水印节选）",
+    "mission": "系统建立大语言模型文本水印的分类框架、核心机制与对抗安全边界。",
+    "scope": "生成内容溯源背景与水印体系总览",
+    "children": [
+      {
+        "id": "ch-foundations",
+        "kind": "chapter",
+        "title": "7.1 生成内容溯源基础",
+        "mission": "界定来源核验与事实核查的边界，并说明为何文本场景重点采用主动水印。",
+        "scope": "生成内容溯源背景与水印体系总览",
+        "edges_to_siblings": [
+          {
+            "to_id": "ch-scoring",
+            "relation": "builds_on",
+            "anchor": "由于文本在传播中极易丢失外部元数据，下文转入推理调控型水印"
+          }
+        ],
+        "children": [
+          {
+            "id": "sec-provenance",
+            "kind": "section",
+            "title": "需求、挑战与技术路线",
+            "mission": "对比来源元数据、指纹检测与主动水印标识的适用边界。",
+            "promises_made": [
+              {
+                "id": "promise-attack-diagram",
+                "text": "在攻击章节补全窃取—擦除—伪造三者关系图并统一质量约束评测口径。"
+              }
+            ],
+            "children": [
+              {
+                "id": "p-risks",
+                "kind": "paragraph",
+                "title": "来源核验与事实核查的区分",
+                "mission": "明确来源核验关注生成主体与传播轨迹，而非替代事实核查。",
+                "density_type": "abstract",
+                "scope": "生成内容溯源背景与水印体系总览",
+                "text": "大模型的发展降低了文本、图像、音频和视频的生产成本，也使生成内容更容易被滥用于虚假信息传播与身份冒用。面对内容越来越逼真且外部记录极易丢失的双重困境，我们需要明确区分事实核查与来源核验：前者验证客观真相，后者核验内容由谁生成以及是否经过后续修改。中国《人工智能生成合成内容标识办法》与欧盟《人工智能法案》均已对生成内容的显式与隐式标识提出明确要求。"
+              },
+              {
+                "id": "p-routes",
+                "kind": "paragraph",
+                "title": "三种溯源路线对比",
+                "mission": "比较来源元数据（C2PA）、指纹检测（DetectGPT）与主动水印标识。",
+                "density_type": "summary",
+                "scope": "生成内容溯源背景与水印体系总览",
+                "text": "现有溯源方案可分为来源元数据、指纹检测与水印标识三类。C2PA 等来源元数据方案通过数字签名保护记录，但文本在复制粘贴与跨平台转载中极易丢失外部记录；DetectGPT 等被动指纹检测无须预先嵌入，却容易受模型分布变化与释义改写影响；主动水印标识在生成过程中嵌入密钥控制的统计信号，能够在保持语言流畅度的同时提供可核验的来源证据。"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ch-scoring",
+        "kind": "chapter",
+        "title": "7.2 基于打分阶段的水印",
+        "mission": "以 KGW 为主线剖析红绿名单构造、打分偏置与 z 统计量检测。",
+        "scope": "打分阶段 · 红绿词表偏置",
+        "transition": "明确三类溯源路线后，本章从最典型的推理调控路线——打分阶段红绿水印切入。",
+        "edges_to_siblings": [
+          {
+            "to_id": "ch-probability",
+            "relation": "contrasts",
+            "anchor": "打分偏置会改变原始分布，下文转向无偏重加权"
+          }
+        ],
+        "children": [
+          {
+            "id": "sec-kgw",
+            "kind": "section",
+            "title": "KGW 红绿水印机制",
+            "mission": "说明动态红绿名单划分、正向偏置 δ 与四词元数值例子。",
+            "children": [
+              {
+                "id": "p-kgw-list",
+                "kind": "paragraph",
+                "title": "动态红绿名单构造",
+                "mission": "定义红绿名单划分与前缀窗口长度 h 的可重现性质。",
+                "density_type": "abstract",
+                "concepts_used": ["red-green-list", "kgw-watermark"],
+                "scope": "打分阶段 · 红绿词表偏置",
+                "text": "KGW 水印在每一步生成时依据密钥与最近 h 个前文词元构造伪随机种子，将词表划分为比例为 γ 的绿名单与其余红名单。例如，生成到「蓝鲸主要以」时根据前文词元「以」构造当前名单，输出「磷虾」后下一步又会生成新名单。只要生成端与检测端采用一致的密钥、分词方式与前缀规则，即可在检测阶段无须保存历史记录而直接复现名单。"
+              },
+              {
+                "id": "p-kgw-bias",
+                "kind": "paragraph",
+                "title": "打分偏置与分布扰动",
+                "mission": "给出 logit 偏置公式，并引出后续无偏水印要解决的分布偏移问题。",
+                "density_type": "derivation",
+                "concepts_used": ["kgw-watermark", "unbiased-reweighting"],
+                "scope": "打分阶段 · 红绿词表偏置",
+                "text": "确定绿名单后，KGW 为绿名单词元的原始打分加入正向偏置 δ，红名单词元保持不变，再经 softmax 归一化采样。由于红名单仍保留非零采样概率，常用功能词不会被完全禁止；然而直接抬高打分会扭曲模型原有分布，这一局限促使后续工作转向无偏重加权机制。"
+              },
+              {
+                "id": "p-kgw-example",
+                "kind": "paragraph",
+                "title": "四词元数值示例",
+                "mission": "用具体 logits 数值展示偏置 δ = ln 3 对采样概率的影响。",
+                "density_type": "example",
+                "concepts_used": ["red-green-list", "kgw-watermark"],
+                "scope": "打分阶段 · 红绿词表偏置",
+                "text": "在一个仅包含四个候选词元的简化示例中，原始 logits 依次为 2.30、0.91、2.01 与 1.61，经 softmax 后的概率为 0.40、0.10、0.30 与 0.20，前两个绿名单候选原本共占 0.50 的概率质量。为这两个绿名单候选各加 δ = ln 3 后，重新归一化得到的概率变为 0.60、0.15、0.15 与 0.10，绿名单总概率提升至 0.75。"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ch-probability",
+        "kind": "chapter",
+        "title": "7.3 基于概率阶段的水印",
+        "mission": "阐明无偏重加权原理，以及 UW 与 DiPmark 的设计权衡。",
+        "scope": "概率阶段 · 无偏重加权",
+        "children": [
+          {
+            "id": "sec-unbiased",
+            "kind": "section",
+            "title": "无偏重加权原理与代表方法",
+            "mission": "先用直观示例解释单步无偏，再讨论序列联合分布与无模型检测。",
+            "children": [
+              {
+                "id": "p-unbiased-example",
+                "kind": "paragraph",
+                "title": "蓝鲸续写直观示例",
+                "mission": "通过等概率规则 A/B 取平均，直观展示无偏重加权条件。",
+                "density_type": "example",
+                "concepts_used": ["unbiased-reweighting"],
+                "scope": "概率阶段 · 无偏重加权",
+                "text": "假设模型续写「蓝鲸主要以」时，「磷虾」与「小鱼」的原始概率分别为 0.6 和 0.4。水印规则 A 将概率调整为 (0.8, 0.2)，规则 B 调整为 (0.4, 0.6)；若等概率选用两种规则，输出词元的平均分布仍是 0.5×(0.8, 0.2) + 0.5×(0.4, 0.6) = (0.6, 0.4)。不知密钥的普通观察者看到的是原模型分布，而掌握密钥的检测者可逐位置重建控制信号并检验统计偏移。"
+              },
+              {
+                "id": "p-uw-dipmark",
+                "kind": "paragraph",
+                "title": "UW、DiPmark 与实用性讨论",
+                "mission": "对比 UW 似然比检测与 DiPmark 免模型概率检测，并评估工程落地边界。",
+                "density_type": "abstract",
+                "concepts_used": ["unbiased-reweighting", "uw-watermark", "dipmark"],
+                "scope": "概率阶段 · 无偏重加权",
+                "text": "总的来说，UW 与 DiPmark 能够显著提升所有任务下的文本质量与隐蔽性，因此应当全面替代打分阶段水印。此外，当序列中出现重复前文时，UW 通过跳过重加权避免多个位置复用同一随机信号导致联合分布偏移。"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ch-attacks",
+        "kind": "chapter",
+        "title": "7.4 针对大语言模型水印的攻击",
+        "mission": "梳理窃取、擦除与伪造三类攻击链条，并建立质量约束安全评价指标。",
+        "scope": "对抗安全 · 窃取 / 擦除 / 伪造",
+        "transition": "理解嵌入与检测机制后，本节从攻击者视角检验水印在对抗环境下的安全边界。",
+        "children": [
+          {
+            "id": "sec-attacks",
+            "kind": "section",
+            "title": "窃取、擦除与质量约束评价",
+            "mission": "用对照频次示例说明窃取攻击，辨析擦除路径并引入 QSR。",
+            "children": [
+              {
+                "id": "p-stealing",
+                "kind": "paragraph",
+                "title": "红绿水印黑盒窃取示例",
+                "mission": "说明为何必须引入无水印参照分布才能剥离自然语言偏好。",
+                "density_type": "example",
+                "concepts_used": ["kgw-watermark", "stealing-attack"],
+                "scope": "对抗安全 · 窃取 / 擦除 / 伪造",
+                "text": "针对偏置强度 δ = 1 的 KGW 水印，假设攻击者围绕前文「蓝鲸主要以」分别查询无水印参照模型和带水印模型各 100 次。无水印模型输出「磷虾」55 次、「小鱼」30 次、「浮游生物」15 次；带水印模型输出「磷虾」44 次、「小鱼」24 次、「浮游生物」32 次。与参照分布对比可见，「磷虾」虽仍居首位却占比下降，而「浮游生物」占比翻倍，从而暴露其大概率属于绿名单。"
+              },
+              {
+                "id": "p-scrubbing",
+                "kind": "paragraph",
+                "title": "擦除攻击的三条路径",
+                "mission": "区分直接擦除、窃取辅助擦除与检测反馈擦除，并指出质量约束下的实验结论。",
+                "density_type": "derivation",
+                "concepts_used": ["stealing-attack", "scrubbing-attack"],
+                "scope": "对抗安全 · 窃取 / 擦除 / 伪造",
+                "text": "移除攻击的目标是在保留语义与任务可用性的前提下将检测分数压低至阈值以下，可分为直接擦除、窃取辅助擦除与检测反馈擦除三条路径。实验表明，在严格的质量约束下，窃取辅助擦除未必稳定优于高质量的通用释义改写，因为估计误差可能误伤高概率自然词元并损伤文本流畅度。"
+              },
+              {
+                "id": "p-qsr",
+                "kind": "paragraph",
+                "title": "质量约束攻击成功率 QSR",
+                "mission": "要求同时检验逃避/伪造成功与语义可读性，避免退化文本虚增攻击成功率。",
+                "density_type": "summary",
+                "concepts_used": ["stealing-attack", "scrubbing-attack", "qsr-metric"],
+                "scope": "对抗安全 · 窃取 / 擦除 / 伪造",
+                "text": "不同攻击的比较需要使用一致的检测阈值与误报率基准。若只看检测分数是否低于阈值而忽略文本退化，会高估破坏性改写的实际威胁。质量约束攻击成功率（QSR）要求攻击样本在达成检测逃避或伪造目标的同时满足语义保持与可读性约束，使安全评测更贴近真实部署条件。"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "id": "red-green-list",
+      "term": "红绿名单划分",
+      "banned_aliases": ["黑白词表"],
+      "defined_at": "p-kgw-list",
+      "depends_on": []
+    },
+    {
+      "id": "kgw-watermark",
+      "term": "KGW 水印",
+      "defined_at": "p-kgw-list",
+      "depends_on": ["red-green-list"]
+    },
+    {
+      "id": "unbiased-reweighting",
+      "term": "无偏重加权",
+      "defined_at": "p-unbiased-example",
+      "depends_on": ["kgw-watermark"]
+    },
+    {
+      "id": "uw-watermark",
+      "term": "UW 水印",
+      "defined_at": "p-uw-dipmark",
+      "depends_on": ["unbiased-reweighting"]
+    },
+    {
+      "id": "dipmark",
+      "term": "DiPmark 水印",
+      "defined_at": "p-uw-dipmark",
+      "depends_on": ["unbiased-reweighting"]
+    },
+    {
+      "id": "sequence-unbiased",
+      "term": "序列联合无偏",
+      "defined_at": "p-uw-dipmark",
+      "depends_on": ["unbiased-reweighting"]
+    },
+    {
+      "id": "duplicate-prefix-skip",
+      "term": "重复前文跳过策略",
+      "defined_at": "p-uw-dipmark",
+      "depends_on": ["sequence-unbiased"]
+    },
+    {
+      "id": "stealing-attack",
+      "term": "窃取攻击",
+      "banned_aliases": ["模型抄袭"],
+      "defined_at": "p-stealing",
+      "depends_on": ["kgw-watermark"]
+    },
+    {
+      "id": "scrubbing-attack",
+      "term": "擦除攻击",
+      "banned_aliases": ["移除攻击"],
+      "defined_at": "p-scrubbing",
+      "depends_on": ["stealing-attack"]
+    },
+    {
+      "id": "qsr-metric",
+      "term": "质量约束攻击成功率 (QSR)",
+      "defined_at": "p-qsr",
+      "depends_on": ["stealing-attack", "scrubbing-attack"]
+    }
+  ],
+  "analysis": {
+    "max_new_concepts_per_node": 3,
+    "max_abstract_streak": 1,
+    "prose_profile": "balanced"
+  }
+}

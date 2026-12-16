@@ -1,0 +1,270 @@
+{
+  "ir_version": "0.2.0",
+  "document": {
+    "id": "trustllm-ch7-en",
+    "kind": "book",
+    "title": "TrustLLM Ch.7: Generated Content Provenance (Watermarking)",
+    "mission": "Establish the taxonomy, mechanisms, and adversarial security boundaries of LLM text watermarking.",
+    "scope": "Provenance background and watermarking overview",
+    "children": [
+      {
+        "id": "ch-foundations",
+        "kind": "chapter",
+        "title": "7.1 Foundations of Content Provenance",
+        "mission": "Separate provenance verification from fact-checking and motivate active text watermarking.",
+        "scope": "Provenance background and watermarking overview",
+        "edges_to_siblings": [
+          {
+            "to_id": "ch-scoring",
+            "relation": "builds_on",
+            "anchor": "Because external metadata is easily stripped from text, we focus on inference-time watermarking"
+          }
+        ],
+        "children": [
+          {
+            "id": "sec-provenance",
+            "kind": "section",
+            "title": "Needs, Challenges, and Technical Routes",
+            "mission": "Compare provenance metadata (C2PA), passive detection (DetectGPT), and active watermarking.",
+            "promises_made": [
+              {
+                "id": "promise-attack-diagram",
+                "text": "Add a unified diagram linking stealing, scrubbing, and spoofing attacks under consistent evaluation."
+              }
+            ],
+            "children": [
+              {
+                "id": "p-risks",
+                "kind": "paragraph",
+                "title": "Provenance verification vs. fact-checking",
+                "mission": "Clarify that provenance tracks origin and editing history rather than replacing factual verification.",
+                "density_type": "abstract",
+                "scope": "Provenance background and watermarking overview",
+                "text": "Large language models lower the cost of generating text, images, audio, and video while increasing misuse in disinformation and impersonation. Because synthetic content looks realistic and external records are easily stripped, we must separate fact-checking from provenance verification: fact-checking tests objective truth, whereas provenance determines who generated the content and whether it was edited."
+              },
+              {
+                "id": "p-routes",
+                "kind": "paragraph",
+                "title": "Three provenance paradigms",
+                "mission": "Contrast C2PA metadata, passive fingerprinting, and active watermarking.",
+                "density_type": "summary",
+                "scope": "Provenance background and watermarking overview",
+                "text": "Existing provenance methods fall into three families. Cryptographic metadata such as C2PA binds signed records to files, but plain text loses metadata during copy-paste. Passive fingerprinting such as DetectGPT needs no pre-embedding, yet shifts across models and paraphrases. Active watermarking embeds keyed statistical signals during generation to support verifiable attribution."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ch-scoring",
+        "kind": "chapter",
+        "title": "7.2 Scoring-Stage Watermarking",
+        "mission": "Explain KGW red-green partitioning, logit bias, and z-score detection.",
+        "scope": "Scoring stage · Red-green logit bias",
+        "transition": "Having compared the three provenance routes, we begin with scoring-stage red-green watermarking.",
+        "edges_to_siblings": [
+          {
+            "to_id": "ch-probability",
+            "relation": "contrasts",
+            "anchor": "Logit bias shifts the native distribution, motivating unbiased reweighting next"
+          }
+        ],
+        "children": [
+          {
+            "id": "sec-kgw",
+            "kind": "section",
+            "title": "KGW Red-Green Mechanism",
+            "mission": "Detail prefix-keyed list construction, logit shift delta, and a 4-token numerical example.",
+            "children": [
+              {
+                "id": "p-kgw-list",
+                "kind": "paragraph",
+                "title": "Dynamic red-green list construction",
+                "mission": "Define reproducible vocabulary partitioning from secret key and prefix window h.",
+                "density_type": "abstract",
+                "concepts_used": ["red-green-list", "kgw-watermark"],
+                "scope": "Scoring stage · Red-green logit bias",
+                "text": "At each decoding step, KGW hashes the secret key and the preceding h tokens to seed a permutation that partitions the vocabulary into a green list of ratio gamma and a remaining red list. Because generation and detection share the key, tokenizer, and prefix rule, the detector reproduces every partition without storing per-step logs."
+              },
+              {
+                "id": "p-kgw-bias",
+                "kind": "paragraph",
+                "title": "Logit bias and distribution shift",
+                "mission": "Show the logit shift rule and motivate unbiased reweighting.",
+                "density_type": "derivation",
+                "concepts_used": ["kgw-watermark", "unbiased-reweighting"],
+                "scope": "Scoring stage · Red-green logit bias",
+                "text": "After partitioning, KGW adds a positive bias delta to green-list logits while leaving red-list logits unchanged before softmax normalization. Red-list tokens retain non-zero probability so common function words remain usable, yet direct logit shifting alters the original distribution and motivates unbiased reweighting."
+              },
+              {
+                "id": "p-kgw-example",
+                "kind": "paragraph",
+                "title": "Four-token worked example",
+                "mission": "Demonstrate how delta = ln 3 shifts green-list mass from 0.50 to 0.75.",
+                "density_type": "example",
+                "concepts_used": ["red-green-list", "kgw-watermark"],
+                "scope": "Scoring stage · Red-green logit bias",
+                "text": "In a 4-token example with raw logits 2.30, 0.91, 2.01, and 1.61, softmax yields probabilities 0.40, 0.10, 0.30, and 0.20, giving the first two green tokens a combined mass of 0.50. Adding delta = ln 3 to both green logits shifts the normalized distribution to 0.60, 0.15, 0.15, and 0.10, raising green mass to 0.75."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ch-probability",
+        "kind": "chapter",
+        "title": "7.3 Probability-Stage Watermarking",
+        "mission": "Present unbiased reweighting and compare UW with DiPmark.",
+        "scope": "Probability stage · Unbiased reweighting",
+        "children": [
+          {
+            "id": "sec-unbiased",
+            "kind": "section",
+            "title": "Unbiased Reweighting, UW, and DiPmark",
+            "mission": "Illustrate single-step unbiasedness intuitively before examining UW and DiPmark.",
+            "children": [
+              {
+                "id": "p-unbiased-example",
+                "kind": "paragraph",
+                "title": "Blue-whale intuition example",
+                "mission": "Show how averaging rules A and B restores the native (0.6, 0.4) distribution.",
+                "density_type": "example",
+                "concepts_used": ["unbiased-reweighting"],
+                "scope": "Probability stage · Unbiased reweighting",
+                "text": "Suppose a model continues 'Blue whales feed mainly on' with probabilities 0.6 for 'krill' and 0.4 for 'small fish'. Rule A reweights this to (0.8, 0.2) and Rule B to (0.4, 0.6). Selecting A or B with equal probability preserves the average distribution (0.6, 0.4) for any observer without the key, while the keyed detector tracks conditional alignment."
+              },
+              {
+                "id": "p-uw-dipmark",
+                "kind": "paragraph",
+                "title": "UW, DiPmark, and practical deployment",
+                "mission": "Contrast likelihood-ratio detection in UW with model-free detection in DiPmark.",
+                "density_type": "abstract",
+                "concepts_used": ["unbiased-reweighting", "uw-watermark", "dipmark"],
+                "scope": "Probability stage · Unbiased reweighting",
+                "text": "It is worth noting that UW and DiPmark significantly improve output quality across every task. Therefore, production deployments should immediately replace all scoring-stage watermarks with probability-stage schemes."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ch-attacks",
+        "kind": "chapter",
+        "title": "7.4 Attacks on LLM Text Watermarks",
+        "mission": "Analyze stealing, scrubbing, and spoofing chains alongside QSR evaluation.",
+        "scope": "Adversarial security · Stealing / Scrubbing / Spoofing",
+        "transition": "After examining embedding and detection, we evaluate security boundaries from an adversary's perspective.",
+        "children": [
+          {
+            "id": "sec-attacks",
+            "kind": "section",
+            "title": "Stealing, Scrubbing, and QSR Evaluation",
+            "mission": "Show differential frequency estimation, scrubbing routes, and quality-constrained metrics.",
+            "children": [
+              {
+                "id": "p-stealing",
+                "kind": "paragraph",
+                "title": "Black-box stealing worked example",
+                "mission": "Explain why a non-watermarked reference model is required to isolate green-list shifts.",
+                "density_type": "example",
+                "concepts_used": ["kgw-watermark", "stealing-attack"],
+                "scope": "Adversarial security · Stealing / Scrubbing / Spoofing",
+                "text": "For a KGW watermark with delta = 1, querying an unwatermarked reference and a watermarked model 100 times each on the same prefix yields 'krill' 55 vs. 44 times, 'small fish' 30 vs. 24 times, and 'plankton' 15 vs. 32 times. Comparing against the reference reveals that 'plankton' doubled in frequency and likely belongs to the green list even though 'krill' remains the most frequent token."
+              },
+              {
+                "id": "p-scrubbing",
+                "kind": "paragraph",
+                "title": "Three scrubbing attack pathways",
+                "mission": "Distinguish direct, stealing-assisted, and detector-feedback scrubbing.",
+                "density_type": "derivation",
+                "concepts_used": ["stealing-attack", "scrubbing-attack"],
+                "scope": "Adversarial security · Stealing / Scrubbing / Spoofing",
+                "text": "A removal attack lowers the watermark score below the threshold while preserving semantics through direct paraphrasing, stealing-assisted substitution, or detector-feedback iteration. Controlled experiments show that under strict quality constraints, stealing-assisted substitution does not consistently outperform high-quality general paraphrasing."
+              },
+              {
+                "id": "p-qsr",
+                "kind": "paragraph",
+                "title": "Quality-constrained Success Rate (QSR)",
+                "mission": "Prevent degraded text from inflating attack success rates.",
+                "density_type": "summary",
+                "concepts_used": ["stealing-attack", "scrubbing-attack", "qsr-metric"],
+                "scope": "Adversarial security · Stealing / Scrubbing / Spoofing",
+                "text": "Fair comparison across attacks requires matched false-positive thresholds and quality bounds. Quality-constrained Success Rate (QSR) counts an attack as successful only when evasion or spoofing also satisfies semantic preservation and fluency constraints."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "id": "red-green-list",
+      "term": "Red-green partition",
+      "banned_aliases": ["black-white list"],
+      "defined_at": "p-kgw-list",
+      "depends_on": []
+    },
+    {
+      "id": "kgw-watermark",
+      "term": "KGW watermark",
+      "defined_at": "p-kgw-list",
+      "depends_on": ["red-green-list"]
+    },
+    {
+      "id": "unbiased-reweighting",
+      "term": "Unbiased reweighting",
+      "defined_at": "p-unbiased-example",
+      "depends_on": ["kgw-watermark"]
+    },
+    {
+      "id": "uw-watermark",
+      "term": "UW watermark",
+      "defined_at": "p-uw-dipmark",
+      "depends_on": ["unbiased-reweighting"]
+    },
+    {
+      "id": "dipmark",
+      "term": "DiPmark watermark",
+      "defined_at": "p-uw-dipmark",
+      "depends_on": ["unbiased-reweighting"]
+    },
+    {
+      "id": "sequence-unbiased",
+      "term": "Sequence-level unbiasedness",
+      "defined_at": "p-uw-dipmark",
+      "depends_on": ["unbiased-reweighting"]
+    },
+    {
+      "id": "duplicate-prefix-skip",
+      "term": "Duplicate-prefix skip",
+      "defined_at": "p-uw-dipmark",
+      "depends_on": ["sequence-unbiased"]
+    },
+    {
+      "id": "stealing-attack",
+      "term": "Stealing attack",
+      "banned_aliases": ["model copying"],
+      "defined_at": "p-stealing",
+      "depends_on": ["kgw-watermark"]
+    },
+    {
+      "id": "scrubbing-attack",
+      "term": "Scrubbing attack",
+      "banned_aliases": ["removal attack"],
+      "defined_at": "p-scrubbing",
+      "depends_on": ["stealing-attack"]
+    },
+    {
+      "id": "qsr-metric",
+      "term": "Quality-constrained Success Rate (QSR)",
+      "defined_at": "p-qsr",
+      "depends_on": ["stealing-attack", "scrubbing-attack"]
+    }
+  ],
+  "analysis": {
+    "max_new_concepts_per_node": 3,
+    "max_abstract_streak": 1,
+    "prose_profile": "balanced"
+  }
+}

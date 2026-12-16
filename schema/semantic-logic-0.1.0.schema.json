@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://limen.codes/mil/schema/semantic-logic-0.1.0.schema.json",
+  "title": "Manuscript IR Linter Deep Semantic Logic Audit 0.1.0",
+  "description": "Structured semantic logic audit produced by an AI agent (via MCP/Skill) and rendered offline by the Manuscript IR Linter workbench.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "document_title",
+    "summary",
+    "overall_logic_score",
+    "discourse_units",
+    "semantic_gaps"
+  ],
+  "properties": {
+    "schema_version": { "const": "0.1.0" },
+    "kind": { "const": "mil_deep_logic_audit" },
+    "mode": {
+      "type": "string",
+      "enum": ["single", "adapt"],
+      "default": "single"
+    },
+    "generated_by": {
+      "type": "string",
+      "description": "Model or agent identifier that produced this semantic audit."
+    },
+    "document_title": { "type": "string" },
+    "exemplar_title": { "type": "string" },
+    "summary": { "type": "string" },
+    "overall_logic_score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "discourse_units": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "doc", "section", "text", "role"],
+        "properties": {
+          "id": { "type": "string" },
+          "doc": { "type": "string", "enum": ["target", "exemplar"] },
+          "section": { "type": "string" },
+          "text": { "type": "string" },
+          "role": {
+            "type": "string",
+            "enum": [
+              "motivation",
+              "mechanism",
+              "procedure",
+              "evidence",
+              "interpretation",
+              "comparison",
+              "caveat"
+            ]
+          },
+          "implicit": {
+            "type": "boolean",
+            "description": "True when the role was inferred semantically without explicit surface cue words."
+          },
+          "supports": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "IDs of discourse units that this sentence supports or explains."
+          },
+          "weakness": {
+            "type": "string",
+            "description": "Optional concise semantic weakness or unstated assumption in this unit."
+          }
+        }
+      }
+    },
+    "semantic_gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "severity",
+          "category",
+          "title",
+          "explanation",
+          "fix_suggestion"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+          "category": {
+            "type": "string",
+            "enum": [
+              "unstated_assumption",
+              "scope_shift",
+              "unsupported_leap",
+              "false_equivalence",
+              "missing_counterargument",
+              "exemplar_depth_gap",
+              "structural_disconnect"
+            ]
+          },
+          "title": { "type": "string" },
+          "location": { "type": "string" },
+          "unit_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "quote": { "type": "string" },
+          "explanation": { "type": "string" },
+          "fix_suggestion": { "type": "string" }
+        }
+      }
+    },
+    "adaptation_arc": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "stage",
+          "exemplar_pattern",
+          "target_status",
+          "rewrite_instruction"
+        ],
+        "properties": {
+          "stage": { "type": "string" },
+          "exemplar_pattern": { "type": "string" },
+          "target_status": {
+            "type": "string",
+            "enum": ["aligned", "shallow", "missing"]
+          },
+          "rewrite_instruction": { "type": "string" }
+        }
+      }
+    },
+    "paragraph_rewrites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["target_section", "diagnosis", "suggested_after"],
+        "properties": {
+          "target_section": { "type": "string" },
+          "diagnosis": { "type": "string" },
+          "draft_before": { "type": "string" },
+          "suggested_after": { "type": "string" },
+          "factual_checks_needed": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
