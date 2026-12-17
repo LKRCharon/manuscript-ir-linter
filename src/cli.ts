@@ -30,6 +30,8 @@ import {
   type Severity,
 } from "./index";
 import { startMcpServer } from "./mcp";
+import { checkSnapshot, compareRegression, formatRegression, saveSnapshot } from "./regression";
+import { readFile as readFileRaw } from "node:fs/promises";
 
 const USAGE = `manuscript-ir-linter CLI (v${version})
 
@@ -70,7 +72,7 @@ Options:
   --html <path>                   Write standalone offline HTML audit report
   --impact <id>                   Compute downstream change impact for a node or concept id
   --fail-on <error|warning|none>  Exit with code 1 when findings reach level (default: none)
-  --version, -V                   Print package version
+  --only-new                      Show only regressions introduced since the base\n  --base <file> --head <file>     Compare two manuscript versions\n  --version, -V                   Print package version
   --help, -h                      Show this help
 
 With no file argument, reads stdin when stdin is piped. Never mutates input files.`;
@@ -84,7 +86,10 @@ type Subcommand =
   | "deep-packet"
   | "validate-deep"
   | "mcp"
-  | "rules";
+  | "rules"
+  | "snapshot"
+  | "check"
+  | "diff";
 
 interface CliOptions {
   command: Subcommand;
@@ -101,6 +106,9 @@ interface CliOptions {
   impactId: string | null;
   failOn: FailOn;
   positional: string[];
+  onlyNew: boolean;
+  basePath: string | null;
+  headPath: string | null;
 }
 
 function fail(message: string, code = 2): never {
@@ -118,7 +126,8 @@ function parseArgs(rawArgs: string[]): CliOptions {
     args[0] === "blueprint" ||
     args[0] === "adapt" ||
     args[0] === "deep-packet" ||
-    args[0] === "validate-deep"
+    args[0] === "validate-deep" ||
+    args[0] === "snapshot" || args[0] === "check" || args[0] === "diff"
   ) {
     command = args.shift() as Subcommand;
   }
@@ -136,6 +145,9 @@ function parseArgs(rawArgs: string[]): CliOptions {
   let impactId: string | null = null;
   let failOn: FailOn = "none";
   const positional: string[] = [];
+  let onlyNew = false;
+  let basePath: string | null = null;
+  let headPath: string | null = null;
 
   const takeValue = (flag: string, i: number): [string, number] => {
     const val = args[i + 1];
@@ -145,7 +157,10 @@ function parseArgs(rawArgs: string[]): CliOptions {
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
-    if (arg === "--help" || arg === "-h") {
+    if (arg === "--only-new") { onlyNew = true;
+    } else if (arg === "--base") { const [val, next] = takeValue(arg, i); i = next; basePath = val;
+    } else if (arg === "--head") { const [val, next] = takeValue(arg, i); i = next; headPath = val;
+    } else if (arg === "--help" || arg === "-h") {
       process.stdout.write(`${USAGE}\n`);
       process.exit(0);
     } else if (arg === "--json") {
@@ -295,6 +310,7 @@ function parseArgs(rawArgs: string[]): CliOptions {
     impactId,
     failOn,
     positional,
+    onlyNew, basePath, headPath,
   };
 }
 
@@ -526,6 +542,33 @@ function formatHuman(
 async function main() {
   if (["--version", "-V"].includes(process.argv[2])) { console.log(version); return; }
   const options = parseArgs(process.argv.slice(2));
+
+  if (options.command === "snapshot") {
+    if (options.positional.length !== 1) fail("snapshot expects <source-file>.");
+    const src = await readSource(options.positional[0]);
+    const snap = await saveSnapshot(".mil/snapshot.json", options.positional[0], src.text);
+    process.stdout.write(`Snapshot saved to .mil/snapshot.json\nSHA-256: ${snap.source.sha256}\n`);
+    return;
+  }
+
+  if (options.command === "check") {
+    if (options.positional.length !== 1) fail("check expects <source-file>.");
+    const src = await readSource(options.positional[0]);
+    const report = await checkSnapshot(".mil/snapshot.json", options.positional[0], src.text, options.onlyNew);
+    process.stdout.write(formatRegression(report, options.format === "json" ? "json" : options.format) + "\n");
+    if (report.diagnostics.some(d => d.severity === "error")) process.exitCode = 1;
+    return;
+  }
+
+  if (options.command === "diff") {
+    const base = options.basePath ?? options.positional[0]; const head = options.headPath ?? options.positional[1];
+    if (!base || !head) fail("diff expects --base <file> --head <file> or two file arguments.");
+    const b = await readSource(base); const h = await readSource(head);
+    const report = compareRegression(b.text, h.text, { beforePath: base, afterPath: head });
+    process.stdout.write(formatRegression(report, options.format === "json" ? "json" : options.format) + "\n");
+    if (report.diagnostics.some(d => d.severity === "error")) process.exitCode = 1;
+    return;
+  }
 
   if (options.command === "mcp") {
     startMcpServer();

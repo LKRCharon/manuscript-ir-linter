@@ -12,6 +12,12 @@
 
 </div>
 
+## v0.7.0 · 文稿逻辑回归 / Manuscript Regression Testing
+
+中文：新增本地快照与差异检查。运行 `mil snapshot` 保存基线，修改后运行 `mil check --only-new manuscript.md`，或用 `mil diff --base old.md --head new.md` 比较两个文件。当前确定性规则覆盖重复数值声明、概念定义删除、显式证据依赖断裂、章节承诺删除和适用范围条件删除。证据充分性与语义作用域扩大仍列为后续待核查项。
+
+English: v0.7 adds local snapshots and revision checks. Run `mil snapshot manuscript.md`, then `mil check --only-new manuscript.md`, or compare two files with `mil diff --base old.md --head new.md`. Deterministic checks currently cover repeated numeric claims, removed concept definitions, broken declared dependencies, removed commitments, and removed scope conditions. Evidence sufficiency and semantic scope expansion remain review items.
+
 ## v0.6.0 · 如何解读检查结果
 
 常规检查分别报告结构错误和论证信号。即使一句话同时包含数据和“因此”，证据一致性与语义审查仍显示为 `UNKNOWN`。结构通过仅表示未发现结构错误。范本没有适用维度时返回 `null`，界面显示 N/A。未命中规则的句子标为 `unknown`。

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 // src/cli.ts
-import { readFile as readFile2, writeFile as writeFile2 } from "node:fs/promises";
+import { readFile as readFile3, writeFile as writeFile3 } from "node:fs/promises";
 // package.json
-var version = "0.6.0";
+var version = "0.7.0";
 
 // node_modules/@noble/hashes/esm/utils.js
 /*! noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com) */
@@ -3992,6 +3992,127 @@ var RULE_CATALOG = [
   }
 ];
 
+// src/regression.ts
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+var REGRESSION_SCHEMA_VERSION = "0.1.0";
+function sha2563(text) {
+  return createHash("sha256").update(text).digest("hex");
+}
+function locations(bundle, needle) {
+  const out = [];
+  for (const n of bundle.result.nodes) {
+    if (n.node.text?.includes(needle))
+      out.push(n.id);
+  }
+  return out.length ? out : ["document"];
+}
+function numbers(text) {
+  const out = [];
+  const re = /(?<![\w])([+-]?\d+(?:\.\d+)?)(\s*(?:%|百分点|percentage points|percent|ms|s|秒|分钟|hours?|GB|MB))?/gi;
+  for (const m of text.matchAll(re))
+    out.push({ raw: m[0], value: Number(m[1]), unit: (m[2] ?? "").trim().toLowerCase(), index: m.index ?? 0 });
+  return out;
+}
+function numericDiagnostics(before, after, beforeBundle, afterBundle) {
+  const b = numbers(before), a = numbers(after), result = [];
+  const group = (text, x) => text.slice(Math.max(0, x.index - 55), x.index + 55).replace(/\d+(?:\.\d+)?/g, "#").replace(/\s+/g, " ").trim();
+  const beforeGroups = new Map, afterGroups = new Map;
+  for (const x of b) {
+    const key = `${x.unit}|${group(before, x)}`;
+    beforeGroups.set(key, [...beforeGroups.get(key) ?? [], x.value]);
+  }
+  for (const x of a) {
+    const key = `${x.unit}|${group(after, x)}`;
+    afterGroups.set(key, [...afterGroups.get(key) ?? [], x.value]);
+  }
+  for (const [key, oldValues] of beforeGroups) {
+    const newValues = afterGroups.get(key);
+    if (!newValues || oldValues.length < 2)
+      continue;
+    const oldSet = new Set(oldValues.map(String)), newSet = new Set(newValues.map(String));
+    if ([...oldSet].some((v) => !newSet.has(v)) && [...newSet].some((v) => !oldSet.has(v))) {
+      result.push({ code: "NUMERIC_CLAIM_MISMATCH", severity: "error", status: "introduced", message: `A numeric claim changed while a repeated claim still carries the previous value.`, before: oldValues.join(", "), after: newValues.join(", "), locations: ["repeated-claim"], reason: `Repeated claim context ${key.slice(0, 90)} has inconsistent values across the manuscript.` });
+    }
+  }
+  const byUnit = (xs) => xs.reduce((m, x) => m.set(x.unit, [...m.get(x.unit) ?? [], x.value]), new Map);
+  const bo = byUnit(b), an = byUnit(a);
+  for (const [unit, oldValues] of bo) {
+    const newValues = an.get(unit) ?? [];
+    if (oldValues.length < 2 || newValues.length !== oldValues.length)
+      continue;
+    const oldSet = new Set(oldValues.map(String)), newSet = new Set(newValues.map(String));
+    if ([...oldSet].some((v) => !newSet.has(v)) || [...newSet].some((v) => !oldSet.has(v)))
+      result.push({ code: "NUMERIC_CLAIM_MISMATCH", severity: "error", status: "introduced", message: `Repeated ${unit || "numeric"} claims disagree after this change.`, before: oldValues.join(", "), after: newValues.join(", "), locations: ["repeated-claim"], reason: "At least one repeated numeric value changed while another value remained unchanged. Review the linked claims." });
+  }
+  return result;
+}
+function structuralDiagnostics(before, after, beforeBundle, afterBundle) {
+  const result = [];
+  const beforeConcepts = new Map(beforeBundle.ir.concepts.map((c) => [c.id, c]));
+  for (const c of beforeBundle.ir.concepts) {
+    const now = afterBundle.ir.concepts.find((x) => x.id === c.id);
+    if (!now && before.includes(c.term))
+      result.push({ code: "DEFINITION_REMOVED", severity: "error", status: "introduced", message: `Definition removed for concept “${c.term}” while references remain.`, before: c.term, locations: locations(afterBundle, c.term), reason: "The base IR defined this concept and the head no longer defines it." });
+  }
+  for (const c of beforeBundle.ir.concepts) {
+    if (c.depends_on?.some((id) => !afterBundle.ir.concepts.some((x) => x.id === id)))
+      result.push({ code: "BROKEN_EVIDENCE_LINK", severity: "error", status: "introduced", message: `Concept “${c.term}” keeps a dependency that was removed.`, locations: [c.id], reason: "A declared dependency target is absent from the head IR." });
+  }
+  const promises = [...before.matchAll(/<!--\s*ir:promise\s+([\s\S]*?)-->/gi)].map((m) => m[1].trim());
+  for (const p of promises)
+    if (!after.includes(p))
+      result.push({ code: "COMMITMENT_REMOVED", severity: "warning", status: "introduced", message: `A declared commitment was removed: ${p}`, before: p, locations: ["document"], reason: "An explicit ir:promise directive is absent from the head." });
+  const scopes = [...before.matchAll(/<!--\s*ir:scope\s+([\s\S]*?)-->/gi)].map((m) => m[1].trim());
+  for (const s of scopes)
+    if (!after.includes(s))
+      result.push({ code: "SCOPE_REMOVED", severity: "warning", status: "introduced", message: `A declared scope condition was removed: ${s}`, before: s, locations: ["document"], reason: "An explicit ir:scope directive is absent from the head." });
+  return result;
+}
+function compareRegression(before, after, options = {}) {
+  const base = analyzeInput(before, { mode: "auto", proseProfile: "off" });
+  const head = analyzeInput(after, { mode: "auto", proseProfile: "off" });
+  const diagnostics = [...numericDiagnostics(before, after, base, head), ...structuralDiagnostics(before, after, base, head)];
+  const summary = { introduced: diagnostics.length, persistent: 0, resolved: 0, unknown: 0 };
+  return { schema_version: REGRESSION_SCHEMA_VERSION, mode: "diff", base: { path: options.beforePath ?? "base", sha256: sha2563(before) }, head: { path: options.afterPath ?? "head", sha256: sha2563(after) }, only_new: true, diagnostics, summary };
+}
+async function saveSnapshot(path, sourcePath, content) {
+  const bundle = analyzeInput(content, { mode: "auto", proseProfile: "off" });
+  const snap = { schema_version: REGRESSION_SCHEMA_VERSION, created_at: new Date().toISOString(), source: { path: resolve(sourcePath), sha256: sha2563(content), content }, input_kind: bundle.inputKind, diagnostics: [] };
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, JSON.stringify(snap, null, 2) + `
+`, "utf8");
+  return snap;
+}
+async function loadSnapshot(path) {
+  return JSON.parse(await readFile(path, "utf8"));
+}
+async function checkSnapshot(snapshotPath, sourcePath, content, onlyNew = true) {
+  const snap = await loadSnapshot(snapshotPath);
+  const report = compareRegression(snap.source.content, content, { beforePath: snap.source.path, afterPath: sourcePath });
+  report.mode = "check";
+  report.only_new = onlyNew;
+  return onlyNew ? { ...report, diagnostics: report.diagnostics.filter((d) => d.status === "introduced") } : report;
+}
+function formatRegression(report, format = "text") {
+  if (format === "json")
+    return JSON.stringify(report, null, 2);
+  const title = report.mode === "check" ? "Manuscript Regression Check" : "Manuscript Regression Report";
+  const lines = [`${title}`, `${report.diagnostics.length} new error(s) · base ${report.base?.sha256.slice(0, 12) ?? "—"} · head ${report.head.sha256.slice(0, 12)}`, ""];
+  if (!report.diagnostics.length)
+    return lines.concat("No new regressions detected.").join(`
+`);
+  for (const d of report.diagnostics)
+    lines.push(`${d.severity.toUpperCase()}  ${d.code}
+  ${d.message}
+  Why: ${d.reason}
+  Location: ${d.locations.join(", ")}`);
+  return format === "markdown" ? lines.map((x) => x).join(`
+`) : lines.join(`
+`);
+}
+
 // src/index.ts
 var SEVERITY_RANK = {
   error: 3,
@@ -4052,7 +4173,7 @@ function analyzeInput(input, options = {}) {
 }
 
 // src/mcp.ts
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile as readFile2, writeFile as writeFile2 } from "node:fs/promises";
 import process from "node:process";
 // schema/manuscript-ir-0.2.0.schema.json
 var manuscript_ir_0_2_0_schema_default = {
@@ -5064,7 +5185,7 @@ async function loadInputSource(args) {
     throw new Error("Either 'content' or 'file_path' is required.");
   }
   if (filePath) {
-    const text = await readFile(filePath, "utf8");
+    const text = await readFile2(filePath, "utf8");
     const extHint = filePath.endsWith(".json") ? "ir" : /\.(?:md|markdown|txt)$/i.test(filePath) ? "markdown" : "auto";
     return { text, label: filePath, extHint };
   }
@@ -5165,7 +5286,7 @@ async function callTool(name, args = {}) {
       const html = createAuditReport(ir, result, src.label);
       const outputPath = typeof args.output_path === "string" ? args.output_path.trim() : "";
       if (outputPath) {
-        await writeFile(outputPath, html, "utf8");
+        await writeFile2(outputPath, html, "utf8");
         const payload = {
           written: true,
           output_path: outputPath,
@@ -5272,10 +5393,10 @@ async function callTool(name, args = {}) {
       const outJson = typeof args.output_json_path === "string" ? args.output_json_path.trim() : "";
       const outHtml = typeof args.output_html_path === "string" ? args.output_html_path.trim() : "";
       if (outJson) {
-        await writeFile(outJson, JSON.stringify(check.audit, null, 2), "utf8");
+        await writeFile2(outJson, JSON.stringify(check.audit, null, 2), "utf8");
       }
       if (outHtml) {
-        await writeFile(outHtml, createDeepAuditReportHtml(check.audit, target, exemplar), "utf8");
+        await writeFile2(outHtml, createDeepAuditReportHtml(check.audit, target, exemplar), "utf8");
       }
       const payload = {
         valid: true,
@@ -5627,6 +5748,8 @@ Options:
   --html <path>                   Write standalone offline HTML audit report
   --impact <id>                   Compute downstream change impact for a node or concept id
   --fail-on <error|warning|none>  Exit with code 1 when findings reach level (default: none)
+  --only-new                      Show only regressions introduced since the base
+  --base <file> --head <file>     Compare two manuscript versions
   --version, -V                   Print package version
   --help, -h                      Show this help
 
@@ -5641,7 +5764,7 @@ ${USAGE}
 function parseArgs(rawArgs) {
   let command = "lint";
   const args = [...rawArgs];
-  if (args[0] === "mcp" || args[0] === "rules" || args[0] === "lint" || args[0] === "blueprint" || args[0] === "adapt" || args[0] === "deep-packet" || args[0] === "validate-deep") {
+  if (args[0] === "mcp" || args[0] === "rules" || args[0] === "lint" || args[0] === "blueprint" || args[0] === "adapt" || args[0] === "deep-packet" || args[0] === "validate-deep" || args[0] === "snapshot" || args[0] === "check" || args[0] === "diff") {
     command = args.shift();
   }
   let mode = "auto";
@@ -5657,6 +5780,9 @@ function parseArgs(rawArgs) {
   let impactId = null;
   let failOn = "none";
   const positional = [];
+  let onlyNew = false;
+  let basePath = null;
+  let headPath = null;
   const takeValue = (flag, i) => {
     const val = args[i + 1];
     if (!val)
@@ -5665,7 +5791,17 @@ function parseArgs(rawArgs) {
   };
   for (let i = 0;i < args.length; i += 1) {
     const arg = args[i];
-    if (arg === "--help" || arg === "-h") {
+    if (arg === "--only-new") {
+      onlyNew = true;
+    } else if (arg === "--base") {
+      const [val, next] = takeValue(arg, i);
+      i = next;
+      basePath = val;
+    } else if (arg === "--head") {
+      const [val, next] = takeValue(arg, i);
+      i = next;
+      headPath = val;
+    } else if (arg === "--help" || arg === "-h") {
       process2.stdout.write(`${USAGE}
 `);
       process2.exit(0);
@@ -5802,7 +5938,10 @@ function parseArgs(rawArgs) {
     htmlOut,
     impactId,
     failOn,
-    positional
+    positional,
+    onlyNew,
+    basePath,
+    headPath
   };
 }
 async function readStdin() {
@@ -5823,7 +5962,7 @@ function extHintFor(path) {
 }
 async function readSource(source) {
   if (source && source !== "-") {
-    const text = await readFile2(source, "utf8");
+    const text = await readFile3(source, "utf8");
     return { text, label: source, extHint: extHintFor(source) };
   }
   if (process2.stdin.isTTY) {
@@ -5996,6 +6135,41 @@ async function main() {
     return;
   }
   const options = parseArgs(process2.argv.slice(2));
+  if (options.command === "snapshot") {
+    if (options.positional.length !== 1)
+      fail("snapshot expects <source-file>.");
+    const src = await readSource(options.positional[0]);
+    const snap = await saveSnapshot(".mil/snapshot.json", options.positional[0], src.text);
+    process2.stdout.write(`Snapshot saved to .mil/snapshot.json
+SHA-256: ${snap.source.sha256}
+`);
+    return;
+  }
+  if (options.command === "check") {
+    if (options.positional.length !== 1)
+      fail("check expects <source-file>.");
+    const src = await readSource(options.positional[0]);
+    const report = await checkSnapshot(".mil/snapshot.json", options.positional[0], src.text, options.onlyNew);
+    process2.stdout.write(formatRegression(report, options.format === "json" ? "json" : options.format) + `
+`);
+    if (report.diagnostics.some((d) => d.severity === "error"))
+      process2.exitCode = 1;
+    return;
+  }
+  if (options.command === "diff") {
+    const base = options.basePath ?? options.positional[0];
+    const head = options.headPath ?? options.positional[1];
+    if (!base || !head)
+      fail("diff expects --base <file> --head <file> or two file arguments.");
+    const b = await readSource(base);
+    const h = await readSource(head);
+    const report = compareRegression(b.text, h.text, { beforePath: base, afterPath: head });
+    process2.stdout.write(formatRegression(report, options.format === "json" ? "json" : options.format) + `
+`);
+    if (report.diagnostics.some((d) => d.severity === "error"))
+      process2.exitCode = 1;
+    return;
+  }
   if (options.command === "mcp") {
     startMcpServer();
     return;
@@ -6067,7 +6241,7 @@ async function main() {
       return;
     }
     if (options.htmlOut) {
-      await writeFile2(options.htmlOut, createDeepAuditReportHtml(res.audit, target, exemplar), "utf8");
+      await writeFile3(options.htmlOut, createDeepAuditReportHtml(res.audit, target, exemplar), "utf8");
       process2.stderr.write(`Wrote deep logic HTML report to ${options.htmlOut}
 `);
     }
@@ -6093,7 +6267,7 @@ async function main() {
   }
   if (options.htmlOut) {
     const html = createAuditReport(ir, result, input.label);
-    await writeFile2(options.htmlOut, html, "utf8");
+    await writeFile3(options.htmlOut, html, "utf8");
     process2.stderr.write(`Wrote standalone HTML audit report to ${options.htmlOut}
 `);
   }

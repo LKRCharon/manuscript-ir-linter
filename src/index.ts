@@ -322,3 +322,14 @@ export type {
   UnifiedAuditReport,
   ValidateDeepLogicResult,
 };
+export {
+  REGRESSION_SCHEMA_VERSION,
+  compareRegression,
+  saveSnapshot,
+  loadSnapshot,
+  checkSnapshot,
+  formatRegression,
+  type RegressionDiagnostic,
+  type RegressionReport,
+  type RegressionSnapshot,
+} from "./regression";

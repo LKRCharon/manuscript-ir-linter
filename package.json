@@ -1,6 +1,6 @@
 {
   "name": "manuscript-ir-linter",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": false,
   "type": "module",
   "description": "离线文稿结构、论证信号与范本适配检查工具。 Offline two-layer logic & structure linter, 7-role sentence colorizer, exemplar-to-target adapter, and deep-semantic MCP/CLI/Skill suite for Markdown, LaTeX, and Manuscript IR.",
