@@ -10,7 +10,7 @@ import {
 } from "./prose";
 
 export const IR_VERSION = "0.2.0";
-export const REPORT_SCHEMA_VERSION = "0.2.0";
+export const REPORT_SCHEMA_VERSION = "0.3.0";
 export const SUPPORTED_IR_VERSIONS = new Set(["0.1.0", "0.2.0"]);
 
 export type NodeKind = "book" | "chapter" | "section" | "paragraph";
@@ -115,7 +115,19 @@ export interface AnalyzeOptions {
   checkMission?: boolean;
 }
 
+export function checksFor(result: AnalysisResult) {
+  const findings = result.findings;
+  return {
+    structure: findings.some(f => f.layer === "structure" && f.severity === "error") ? "FAIL"
+      : result.nodes.length ? "PASS" : "UNKNOWN",
+    argument_signals: result.prose?.metrics ?? null,
+    evidence_consistency: "UNKNOWN",
+    semantic_review: "UNKNOWN",
+  };
+}
+
 export interface UnifiedAuditReport {
+  checks: ReturnType<typeof checksFor>;
   tool: "manuscript-ir-linter";
   schema_version: typeof REPORT_SCHEMA_VERSION;
   source: string;
@@ -1006,6 +1018,7 @@ export function createUnifiedReport(
   const sev = countBySeverity(result.findings);
   const layer = countByLayer(result.findings);
   return {
+    checks: checksFor(result),
     tool: "manuscript-ir-linter",
     schema_version: REPORT_SCHEMA_VERSION,
     source,

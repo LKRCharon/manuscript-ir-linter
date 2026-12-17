@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.0 - 2026-12-18
+
+### 中文
+
+MIL 是面向 Markdown、LaTeX 和 Manuscript IR 的离线文稿检查工具。v0.6.0 让作者看清哪些检查已经执行、哪些结论仍需核实。
+
+- 结构检查和论证信号分开展示。常规检查会将证据一致性和语义审查标为 `UNKNOWN`。本版尚未自动检测数值矛盾。
+- 范本评分只计算适用维度。没有可比较的模块、代码块或交叉引用时显示 `N/A`。
+- 句子未命中角色规则时保留为“未识别”。悬停可查看规则来源和匹配线索。
+- 深度审查包记录目标稿与可选范本的 SHA-256。原文变化显示 `STALE`，缺少绑定或输入显示 `UNVERIFIED`。哈希匹配仅说明输入版本一致。
+- CLI、帮助和 MCP 统一读取包版本。可用 `--version` 检查安装版本。
+
+**升级提示**　统一报告升级为 0.3.0，新增 `checks`，保留旧的 `prose.score` 和 `summary.prose_score` 供迁移。范本消费者需处理 `alignment_score: null` 和启发式角色 `unknown`。旧版深度报告仍可打开。
+
+### English
+
+MIL checks Markdown, LaTeX and Manuscript IR offline. This release makes the scope of each check visible and ties deep audits to the drafts they reviewed.
+
+- Structural checks and argument signals appear separately. Standard lint reports evidence consistency and semantic review as `UNKNOWN`. Automatic numerical contradiction detection remains out of scope.
+- Alignment uses only applicable dimensions. When no moves, code blocks or cross-references apply, the result is `N/A`.
+- Sentences without a matching rule remain unclassified. Hover over a sentence to inspect the rule source and cue.
+- Deep review packets carry SHA-256 hashes of the target and optional exemplar. Changed inputs show `STALE`. Missing bindings or inputs show `UNVERIFIED`. A match confirms input identity only.
+- CLI output, help and MCP share one package version. Run `--version` to check your installation.
+
+**Migration** · Unified reports now use schema 0.3.0 with a new `checks` field. Legacy `prose.score` and `summary.prose_score` remain available. Handle nullable `alignment_score` and the `unknown` heuristic role. Older deep audits remain readable.
+
 ## 0.5.1 - 2026-12-16
 
 ### Structural Order Inversion Detection & Conditional Module Adaptation

@@ -1,4 +1,5 @@
 import {
+  checksFor,
   countByLayer,
   countBySeverity,
   type AnalysisResult,
@@ -78,7 +79,7 @@ export function createAuditReport(
   const proseSection = a.prose
     ? `<section><h2>Prose Argument Summary (${esc(a.prose.profile)})</h2>
 <div class=stats>
-<div><b>${a.prose.score}/100</b><small>Score</small></div>
+<div><b>${a.prose.metrics.blocks}</b><small>Blocks</small></div>
 <div><b>${a.prose.metrics.paragraphs}</b><small>Paragraphs</small></div>
 <div><b>${a.prose.metrics.claims}</b><small>Claims</small></div>
 <div><b>${a.prose.metrics.evidence}</b><small>Evidence</small></div>
@@ -91,6 +92,7 @@ export function createAuditReport(
 :root{--paper:#faf8f4;--ink:#1b1d24;--soft:#595e6a;--quiet:#8a8f9a;--rule:rgba(27,29,36,.12);--cobalt:#2d4fd6;--vermilion:#c23b2b;--ochre:#9a6b12;font:14.5px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:var(--ink);background:var(--paper)}*{box-sizing:border-box}body{margin:0;padding:clamp(24px,4vw,52px) clamp(18px,5vw,64px)}main{max-width:1040px;margin:auto}header{padding-bottom:18px;border-bottom:1px solid var(--rule);margin-bottom:24px}h1{font:500 clamp(1.5rem,2.6vw,2.1rem)/1.2 "Newsreader","Songti SC",Georgia,serif;margin:0 0 6px;letter-spacing:-.02em}header p,small{color:var(--soft);margin:0;font-size:12.5px}section{margin-bottom:32px}h2{font:500 1.05rem/1.3 "Newsreader","Songti SC",Georgia,serif;margin:0 0 12px;padding-bottom:6px;border-bottom:1px solid var(--rule)}.stats{display:flex;flex-wrap:wrap;gap:14px 32px;padding:12px 0;border-bottom:1px solid var(--rule)}.stats b{display:block;font:600 22px/1.1 "Newsreader",Georgia,serif;font-variant-numeric:tabular-nums}.stats small{font-size:11px;color:var(--quiet)}.error{color:var(--vermilion)}.warning{color:var(--ochre)}.info{color:var(--cobalt)}table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}th{font-size:11px;font-weight:500;color:var(--quiet)}code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}.tag{font:600 10.5px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.04em}.tag.error{color:var(--vermilion)}.tag.warning{color:var(--ochre)}.tag.info{color:var(--cobalt)}.layer{font-size:11.5px;color:var(--quiet)}.hint{margin-top:4px;font-size:12.5px;color:var(--soft)}.tree,.tree ul{list-style:none;margin:0;padding-left:16px}.tree{padding-left:0}.tree ul{border-left:1px solid var(--rule)}.node{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--rule)}.node small{display:block;color:var(--quiet);font-family:ui-monospace,monospace;font-size:11px}.node p{margin:3px 0 0;color:var(--soft);font-size:12.5px}.tags{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-content:flex-start}details{padding:10px 0}pre{max-height:520px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:11.5px/1.6 ui-monospace,monospace;background:rgba(27,29,36,.04);padding:14px;border-radius:4px}footer{margin-top:28px;padding-top:12px;border-top:1px solid var(--rule);color:var(--quiet);font-size:11.5px}</style>
 <body><main><header><h1>${esc(ir.document.title || "Manuscript audit")}</h1><p>Manuscript IR + Prose Logic Audit · ${esc(source)} · IR ${esc(ir.ir_version)} · Profile: ${esc(a.proseProfile)} · ${esc(new Date().toISOString())}</p></header>
 <section class=stats><div><b>${a.nodes.length}</b><small>Nodes</small></div><div><b>${a.concepts.length}</b><small>Concepts</small></div><div><b class=error>${counts.error}</b><small>Errors</small></div><div><b class=warning>${counts.warning}</b><small>Warnings</small></div><div><b class=info>${counts.info}</b><small>Info</small></div><div><b>${layers.structure} / ${layers.prose}</b><small>IR / Prose</small></div></section>
+<p>Structure: ${checksFor(a).structure} · Evidence consistency: UNKNOWN · Semantic review: UNKNOWN</p>
 ${proseSection}
 <section><h2>Findings</h2><table><thead><tr><th>Level</th><th>Layer</th><th>Rule</th><th>Node</th><th>Details</th></tr></thead><tbody>${issues}</tbody></table></section>
 <section><h2>Logic tree</h2><ul class=tree>${tree(ir.document)}</ul></section>

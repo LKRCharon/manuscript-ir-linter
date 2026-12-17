@@ -108,6 +108,133 @@ var manuscript_ir_0_2_0_schema_default = {
   },
   additionalProperties: false
 };
+// schema/report-0.3.0.schema.json
+var report_0_3_0_schema_default = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "https://github.com/LKRCharon/manuscript-ir-linter/blob/main/schema/report-0.3.0.schema.json",
+  title: "Manuscript IR Linter Unified Report 0.3.0",
+  description: "Machine-readable audit report combining deterministic Manuscript IR checks and explainable LogicLint prose checks.",
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "checks",
+    "tool",
+    "schema_version",
+    "source",
+    "generated_at",
+    "ir_version",
+    "prose_profile",
+    "summary",
+    "findings",
+    "prose"
+  ],
+  properties: {
+    checks: {
+      type: "object",
+      required: ["structure", "argument_signals", "evidence_consistency", "semantic_review"],
+      properties: {
+        structure: { enum: ["PASS", "FAIL", "UNKNOWN"] },
+        argument_signals: { type: ["object", "null"] },
+        evidence_consistency: { const: "UNKNOWN" },
+        semantic_review: { const: "UNKNOWN" }
+      }
+    },
+    tool: { const: "manuscript-ir-linter" },
+    schema_version: { const: "0.3.0" },
+    source: { type: "string" },
+    generated_at: { type: "string" },
+    ir_version: { type: "string" },
+    prose_profile: { enum: ["balanced", "logic", "technical", "off"] },
+    summary: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "nodes",
+        "concepts",
+        "errors",
+        "warnings",
+        "info",
+        "structure_findings",
+        "prose_findings",
+        "prose_score"
+      ],
+      properties: {
+        nodes: { type: "integer", minimum: 0 },
+        concepts: { type: "integer", minimum: 0 },
+        errors: { type: "integer", minimum: 0 },
+        warnings: { type: "integer", minimum: 0 },
+        info: { type: "integer", minimum: 0 },
+        structure_findings: { type: "integer", minimum: 0 },
+        prose_findings: { type: "integer", minimum: 0 },
+        prose_score: { type: ["integer", "null"], minimum: 0, maximum: 100 }
+      }
+    },
+    findings: {
+      type: "array",
+      items: { $ref: "#/$defs/finding" }
+    },
+    prose: {
+      oneOf: [{ type: "null" }, { $ref: "#/$defs/proseAnalysis" }]
+    }
+  },
+  $defs: {
+    span: {
+      type: "object",
+      additionalProperties: false,
+      required: ["start", "end", "text"],
+      properties: {
+        start: { type: "integer", minimum: 0 },
+        end: { type: "integer", minimum: 0 },
+        text: { type: "string" }
+      }
+    },
+    finding: {
+      type: "object",
+      additionalProperties: false,
+      required: ["code", "layer", "severity", "message", "related_ids"],
+      properties: {
+        code: { type: "string" },
+        layer: { enum: ["structure", "prose"] },
+        severity: { enum: ["error", "warning", "info"] },
+        message: { type: "string" },
+        node_id: { type: "string" },
+        related_ids: { type: "array", items: { type: "string" } },
+        confidence: { type: "number", minimum: 0, maximum: 1 },
+        suggestion: { type: "string" },
+        why: { type: "string" },
+        source: { type: "string" },
+        spans: { type: "array", items: { $ref: "#/$defs/span" } },
+        prose_kind: {
+          enum: [
+            "evidence",
+            "causal",
+            "drift",
+            "vague",
+            "pronoun",
+            "duplicate",
+            "paragraph",
+            "number",
+            "reference",
+            "tone"
+          ]
+        }
+      }
+    },
+    proseAnalysis: {
+      type: "object",
+      required: ["version", "profile", "score", "paragraphs", "blocks", "issues", "metrics"],
+      properties: {
+        version: { type: "string" },
+        profile: { enum: ["balanced", "logic", "technical"] },
+        score: { type: "integer", minimum: 0, maximum: 100 },
+        paragraphs: { type: "array" },
+        blocks: { type: "array" },
+        issues: { type: "array" },
+        metrics: { type: "object" }
+      }
+    }
+  }
+};
 // schema/report-0.2.0.schema.json
 var report_0_2_0_schema_default = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -242,6 +369,16 @@ var semantic_logic_0_1_0_schema_default = {
   ],
   properties: {
     schema_version: { const: "0.1.0" },
+    binding: {
+      type: "object",
+      required: ["source_sha256", "engine_version"],
+      properties: {
+        source_sha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
+        exemplar_sha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
+        engine_version: { type: "string", minLength: 1 },
+        section: { type: "string" }
+      }
+    },
     kind: { const: "mil_deep_logic_audit" },
     mode: {
       type: "string",
@@ -1075,9 +1212,19 @@ var DISCOURSE_ORDER = [
   "evidence",
   "interpretation",
   "comparison",
-  "caveat"
+  "caveat",
+  "unknown"
 ];
 var DISCOURSE_SPECS = {
+  unknown: {
+    role: "unknown",
+    labelZh: "未识别",
+    shortZh: "未知",
+    labelEn: "Unknown",
+    shortEn: "Unknown",
+    descZh: "未命中角色规则",
+    descEn: "No role rule matched"
+  },
   motivation: {
     role: "motivation",
     labelZh: "动机与目标",
@@ -1221,8 +1368,7 @@ var SENTENCE_RULES = [
 ];
 function classifySentenceRole(sentence, prevRole) {
   const text = sentence.trim();
-  if (!text)
-    return { text: "", role: "mechanism", score: 0 };
+  const matches = new Map;
   const scores = {
     motivation: 0,
     mechanism: 0,
@@ -1230,10 +1376,14 @@ function classifySentenceRole(sentence, prevRole) {
     evidence: 0,
     interpretation: 0,
     comparison: 0,
+    unknown: 0,
     caveat: 0
   };
   for (const rule of SENTENCE_RULES) {
-    if (rule.re.test(text)) {
+    const hit = text.match(rule.re);
+    if (hit) {
+      if (!matches.has(rule.role))
+        matches.set(rule.role, hit[0]);
       scores[rule.role] += rule.weight;
     }
   }
@@ -1254,17 +1404,20 @@ function classifySentenceRole(sentence, prevRole) {
       bestRole = role;
     }
   }
-  if (bestScore <= 0) {
-    const inheritable = prevRole && prevRole !== "caveat" && prevRole !== "motivation";
-    bestRole = inheritable ? prevRole : "mechanism";
-    bestScore = 0.5;
-  }
-  return { text, role: bestRole, score: Number(bestScore.toFixed(2)) };
+  if (bestScore <= 0)
+    return { text, role: "unknown", score: 0, source: "rule", reason: "no match" };
+  return {
+    text,
+    role: bestRole,
+    score: Number(bestScore.toFixed(2)),
+    source: "rule",
+    reason: matches.get(bestRole)
+  };
 }
 function classifyParagraphSentences(text, kind, isOutputBlock = false) {
   if (kind === "figure") {
     return {
-      sentences: [{ text, role: "evidence", score: 5 }],
+      sentences: [{ text, role: "evidence", score: 5, source: "rule", reason: "figure" }],
       primaryRole: "evidence",
       secondaryRole: null
     };
@@ -1272,7 +1425,7 @@ function classifyParagraphSentences(text, kind, isOutputBlock = false) {
   if (kind === "code") {
     const role = isOutputBlock ? "evidence" : "procedure";
     return {
-      sentences: [{ text, role, score: 5 }],
+      sentences: [{ text, role, score: 5, source: "rule", reason: isOutputBlock ? "output" : "code" }],
       primaryRole: role,
       secondaryRole: null
     };
@@ -1289,8 +1442,8 @@ function classifyParagraphSentences(text, kind, isOutputBlock = false) {
   }
   if (sentences.length === 0) {
     return {
-      sentences: [{ text, role: "mechanism", score: 0.5 }],
-      primaryRole: "mechanism",
+      sentences: [{ text, role: "unknown", score: 0, source: "rule", reason: "no match" }],
+      primaryRole: "unknown",
       secondaryRole: null
     };
   }
@@ -1312,6 +1465,7 @@ function computeDiscourseDistribution(blocks) {
     evidence: 0,
     interpretation: 0,
     comparison: 0,
+    unknown: 0,
     caveat: 0
   };
   let total = 0;
@@ -1372,8 +1526,17 @@ function computeLogicChainMetrics(blocks) {
 
 // src/engine.ts
 var IR_VERSION = "0.2.0";
-var REPORT_SCHEMA_VERSION = "0.2.0";
+var REPORT_SCHEMA_VERSION = "0.3.0";
 var SUPPORTED_IR_VERSIONS = new Set(["0.1.0", "0.2.0"]);
+function checksFor(result) {
+  const findings = result.findings;
+  return {
+    structure: findings.some((f) => f.layer === "structure" && f.severity === "error") ? "FAIL" : result.nodes.length ? "PASS" : "UNKNOWN",
+    argument_signals: result.prose?.metrics ?? null,
+    evidence_consistency: "UNKNOWN",
+    semantic_review: "UNKNOWN"
+  };
+}
 var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var isText = (v) => typeof v === "string";
 var arr = (v) => Array.isArray(v) ? v : [];
@@ -1865,6 +2028,7 @@ function createUnifiedReport(ir, result, source) {
   const sev = countBySeverity(result.findings);
   const layer = countByLayer(result.findings);
   return {
+    checks: checksFor(result),
     tool: "manuscript-ir-linter",
     schema_version: REPORT_SCHEMA_VERSION,
     source,
@@ -2883,7 +3047,7 @@ function extractLogicBlueprint(source, options = {}) {
   const discourse = computeDiscourseDistribution(annotatedBlocks);
   const chains = computeLogicChainMetrics(annotatedBlocks);
   return {
-    version: "0.2.0",
+    version: "0.3.0",
     title: ir.document.title,
     source_kind: sourceKind,
     telemetry: {
@@ -3189,15 +3353,16 @@ function compareToBlueprint(exemplarSource, targetSource, options = {}) {
   actions.sort((a, b) => pRank[a.priority] - pRank[b.priority]);
   const applicableMoves = Math.max(1, exemplar.moves.length - notApplicable);
   const moveScore = (matched + partial * 0.5) / applicableMoves * 75;
-  const codeParity = exemplar.telemetry.code_blocks > 0 ? Math.min(1, target.telemetry.code_blocks / exemplar.telemetry.code_blocks) * 15 : 15;
-  const refParity = exemplar.telemetry.cross_refs > 0 ? Math.min(1, target.telemetry.cross_refs / exemplar.telemetry.cross_refs) * 10 : 10;
+  const codeParity = exemplar.telemetry.code_blocks > 0 ? Math.min(1, target.telemetry.code_blocks / exemplar.telemetry.code_blocks) * 15 : 0;
+  const refParity = exemplar.telemetry.cross_refs > 0 ? Math.min(1, target.telemetry.cross_refs / exemplar.telemetry.cross_refs) * 10 : 0;
   const orderPenalty = Math.min(12, orderInversions.reduce((sum, inv) => sum + (inv.severity === "P0" ? 5 : inv.severity === "P1" ? 3 : 1), 0));
-  const alignmentScore = Math.max(0, Math.min(100, Math.round(moveScore + codeParity + refParity - orderPenalty)));
+  const applicableWeight = (exemplar.moves.length > notApplicable ? 75 : 0) + (exemplar.telemetry.code_blocks ? 15 : 0) + (exemplar.telemetry.cross_refs ? 10 : 0);
+  const alignmentScore = !applicableWeight ? null : Math.max(0, Math.min(100, Math.round((moveScore + codeParity + refParity) * 100 / applicableWeight - orderPenalty)));
   const p0p1Zh = actions.filter((a) => a.priority === "P0" || a.priority === "P1").map((a, i) => `${i + 1}. [${a.priority}] ${a.title_zh}：${a.detail_zh}`).join(`
 `);
   const optNoteZh = optionalMoves.length ? `
 - 以下范本模块已按条件标记为「不适用」，无需硬凑：${optionalMoves.map((m) => MOVE_SPECS[m].labelZh).join("、")}。` : "";
-  const aiPromptZh = `请参照范本「${exemplar.title}」的写作逻辑与结构骨架，修订我的目标文稿「${target.title}」（当前逻辑对齐度 ${alignmentScore}/100）。
+  const aiPromptZh = `请参照范本「${exemplar.title}」的写作逻辑与结构骨架，修订我的目标文稿「${target.title}」（当前逻辑对齐度 ${alignmentScore === null ? "N/A" : alignmentScore + "/100"}）。
 
 要求：
 - 严守目标文稿自身的真实工具包 API、技术事实与术语，不得编造不存在的命令或实验数字（未知之处留出清晰 TODO 占位并提示我补充）。${optNoteZh}
@@ -3209,7 +3374,7 @@ ${p0p1Zh || "（当前核心逻辑环节已基本对齐，请侧重润色衔接�
 `);
   const optNoteEn = optionalMoves.length ? `
 - The following exemplar modules are marked N/A for this chapter and should NOT be forced in: ${optionalMoves.map((m) => MOVE_SPECS[m].labelEn).join(", ")}.` : "";
-  const aiPromptEn = `Revise "${target.title}" by adapting the structural and pedagogical logic extracted from exemplar "${exemplar.title}" (current alignment: ${alignmentScore}/100).
+  const aiPromptEn = `Revise "${target.title}" by adapting the structural and pedagogical logic extracted from exemplar "${exemplar.title}" (current alignment: ${alignmentScore === null ? "N/A" : alignmentScore + "/100"}).
 
 Constraints:
 - Preserve all real domain facts, APIs, and terminology of the target draft; mark any unverified CLI flags or outputs as explicit TODOs rather than fabricating them.${optNoteEn}
@@ -3218,7 +3383,7 @@ ${p0p1En || "(Core moves are aligned; focus on transitions and cross-references.
 
 Exemplar logical flow: ${exemplar.move_sequence.filter((m) => !optionalSet.has(m) || targetByKind.has(m)).map((m) => MOVE_SPECS[m].labelEn).join(" -> ")}`;
   return {
-    version: "0.2.0",
+    version: "0.3.0",
     alignment_score: alignmentScore,
     exemplar,
     target,
@@ -3267,7 +3432,7 @@ function createAuditReport(ir, a, source) {
   const terms = a.concepts.map((x) => `<tr><td><b>${esc(x.term)}</b><small>${esc(x.id)}</small>` + (x.banned_aliases?.length ? `<div class=hint>Avoid: ${esc(x.banned_aliases.join(", "))}</div>` : "") + `</td><td>${esc(x.defined_at || "Undefined")}</td>` + `<td>${esc((a.conceptUses.get(x.id) ?? []).join(", ") || "—")}</td>` + `<td>${esc(x.depends_on?.join(", ") || "—")}</td></tr>`).join("") || "<tr><td colspan=4>No concepts.</td></tr>";
   const proseSection = a.prose ? `<section><h2>Prose Argument Summary (${esc(a.prose.profile)})</h2>
 <div class=stats>
-<div><b>${a.prose.score}/100</b><small>Score</small></div>
+<div><b>${a.prose.metrics.blocks}</b><small>Blocks</small></div>
 <div><b>${a.prose.metrics.paragraphs}</b><small>Paragraphs</small></div>
 <div><b>${a.prose.metrics.claims}</b><small>Claims</small></div>
 <div><b>${a.prose.metrics.evidence}</b><small>Evidence</small></div>
@@ -3278,12 +3443,378 @@ function createAuditReport(ir, a, source) {
 :root{--paper:#faf8f4;--ink:#1b1d24;--soft:#595e6a;--quiet:#8a8f9a;--rule:rgba(27,29,36,.12);--cobalt:#2d4fd6;--vermilion:#c23b2b;--ochre:#9a6b12;font:14.5px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:var(--ink);background:var(--paper)}*{box-sizing:border-box}body{margin:0;padding:clamp(24px,4vw,52px) clamp(18px,5vw,64px)}main{max-width:1040px;margin:auto}header{padding-bottom:18px;border-bottom:1px solid var(--rule);margin-bottom:24px}h1{font:500 clamp(1.5rem,2.6vw,2.1rem)/1.2 "Newsreader","Songti SC",Georgia,serif;margin:0 0 6px;letter-spacing:-.02em}header p,small{color:var(--soft);margin:0;font-size:12.5px}section{margin-bottom:32px}h2{font:500 1.05rem/1.3 "Newsreader","Songti SC",Georgia,serif;margin:0 0 12px;padding-bottom:6px;border-bottom:1px solid var(--rule)}.stats{display:flex;flex-wrap:wrap;gap:14px 32px;padding:12px 0;border-bottom:1px solid var(--rule)}.stats b{display:block;font:600 22px/1.1 "Newsreader",Georgia,serif;font-variant-numeric:tabular-nums}.stats small{font-size:11px;color:var(--quiet)}.error{color:var(--vermilion)}.warning{color:var(--ochre)}.info{color:var(--cobalt)}table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}th{font-size:11px;font-weight:500;color:var(--quiet)}code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}.tag{font:600 10.5px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.04em}.tag.error{color:var(--vermilion)}.tag.warning{color:var(--ochre)}.tag.info{color:var(--cobalt)}.layer{font-size:11.5px;color:var(--quiet)}.hint{margin-top:4px;font-size:12.5px;color:var(--soft)}.tree,.tree ul{list-style:none;margin:0;padding-left:16px}.tree{padding-left:0}.tree ul{border-left:1px solid var(--rule)}.node{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--rule)}.node small{display:block;color:var(--quiet);font-family:ui-monospace,monospace;font-size:11px}.node p{margin:3px 0 0;color:var(--soft);font-size:12.5px}.tags{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-content:flex-start}details{padding:10px 0}pre{max-height:520px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:11.5px/1.6 ui-monospace,monospace;background:rgba(27,29,36,.04);padding:14px;border-radius:4px}footer{margin-top:28px;padding-top:12px;border-top:1px solid var(--rule);color:var(--quiet);font-size:11.5px}</style>
 <body><main><header><h1>${esc(ir.document.title || "Manuscript audit")}</h1><p>Manuscript IR + Prose Logic Audit · ${esc(source)} · IR ${esc(ir.ir_version)} · Profile: ${esc(a.proseProfile)} · ${esc(new Date().toISOString())}</p></header>
 <section class=stats><div><b>${a.nodes.length}</b><small>Nodes</small></div><div><b>${a.concepts.length}</b><small>Concepts</small></div><div><b class=error>${counts.error}</b><small>Errors</small></div><div><b class=warning>${counts.warning}</b><small>Warnings</small></div><div><b class=info>${counts.info}</b><small>Info</small></div><div><b>${layers.structure} / ${layers.prose}</b><small>IR / Prose</small></div></section>
+<p>Structure: ${checksFor(a).structure} · Evidence consistency: UNKNOWN · Semantic review: UNKNOWN</p>
 ${proseSection}
 <section><h2>Findings</h2><table><thead><tr><th>Level</th><th>Layer</th><th>Rule</th><th>Node</th><th>Details</th></tr></thead><tbody>${issues}</tbody></table></section>
 <section><h2>Logic tree</h2><ul class=tree>${tree(ir.document)}</ul></section>
 <section><h2>Concept graph</h2><table><thead><tr><th>Term</th><th>Defined at</th><th>Used at</th><th>Depends on</th></tr></thead><tbody>${terms}</tbody></table></section>
 <section><h2>Source IR</h2><details><summary>Show JSON snapshot</summary><pre>${esc(JSON.stringify(ir, null, 2))}</pre></details></section>
 <footer>Generated locally by Manuscript IR Linter. Includes the supplied IR snapshot.</footer></main></body></html>`;
+}
+
+// node_modules/@noble/hashes/esm/utils.js
+/*! noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com) */
+function isBytes(a) {
+  return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
+}
+function abytes(b, ...lengths) {
+  if (!isBytes(b))
+    throw new Error("Uint8Array expected");
+  if (lengths.length > 0 && !lengths.includes(b.length))
+    throw new Error("Uint8Array expected of length " + lengths + ", got length=" + b.length);
+}
+function aexists(instance, checkFinished = true) {
+  if (instance.destroyed)
+    throw new Error("Hash instance has been destroyed");
+  if (checkFinished && instance.finished)
+    throw new Error("Hash#digest() has already been called");
+}
+function aoutput(out, instance) {
+  abytes(out);
+  const min = instance.outputLen;
+  if (out.length < min) {
+    throw new Error("digestInto() expects output buffer of length at least " + min);
+  }
+}
+function clean(...arrays) {
+  for (let i = 0;i < arrays.length; i++) {
+    arrays[i].fill(0);
+  }
+}
+function createView(arr2) {
+  return new DataView(arr2.buffer, arr2.byteOffset, arr2.byteLength);
+}
+function rotr(word, shift) {
+  return word << 32 - shift | word >>> shift;
+}
+var hasHexBuiltin = /* @__PURE__ */ (() => typeof Uint8Array.from([]).toHex === "function" && typeof Uint8Array.fromHex === "function")();
+var hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+function bytesToHex(bytes) {
+  abytes(bytes);
+  if (hasHexBuiltin)
+    return bytes.toHex();
+  let hex = "";
+  for (let i = 0;i < bytes.length; i++) {
+    hex += hexes[bytes[i]];
+  }
+  return hex;
+}
+function utf8ToBytes(str) {
+  if (typeof str !== "string")
+    throw new Error("string expected");
+  return new Uint8Array(new TextEncoder().encode(str));
+}
+function toBytes(data) {
+  if (typeof data === "string")
+    data = utf8ToBytes(data);
+  abytes(data);
+  return data;
+}
+class Hash {
+}
+function createHasher(hashCons) {
+  const hashC = (msg) => hashCons().update(toBytes(msg)).digest();
+  const tmp = hashCons();
+  hashC.outputLen = tmp.outputLen;
+  hashC.blockLen = tmp.blockLen;
+  hashC.create = () => hashCons();
+  return hashC;
+}
+
+// node_modules/@noble/hashes/esm/_md.js
+function setBigUint64(view, byteOffset, value, isLE) {
+  if (typeof view.setBigUint64 === "function")
+    return view.setBigUint64(byteOffset, value, isLE);
+  const _32n = BigInt(32);
+  const _u32_max = BigInt(4294967295);
+  const wh = Number(value >> _32n & _u32_max);
+  const wl = Number(value & _u32_max);
+  const h = isLE ? 4 : 0;
+  const l = isLE ? 0 : 4;
+  view.setUint32(byteOffset + h, wh, isLE);
+  view.setUint32(byteOffset + l, wl, isLE);
+}
+function Chi(a, b, c) {
+  return a & b ^ ~a & c;
+}
+function Maj(a, b, c) {
+  return a & b ^ a & c ^ b & c;
+}
+
+class HashMD extends Hash {
+  constructor(blockLen, outputLen, padOffset, isLE) {
+    super();
+    this.finished = false;
+    this.length = 0;
+    this.pos = 0;
+    this.destroyed = false;
+    this.blockLen = blockLen;
+    this.outputLen = outputLen;
+    this.padOffset = padOffset;
+    this.isLE = isLE;
+    this.buffer = new Uint8Array(blockLen);
+    this.view = createView(this.buffer);
+  }
+  update(data) {
+    aexists(this);
+    data = toBytes(data);
+    abytes(data);
+    const { view, buffer, blockLen } = this;
+    const len = data.length;
+    for (let pos = 0;pos < len; ) {
+      const take = Math.min(blockLen - this.pos, len - pos);
+      if (take === blockLen) {
+        const dataView = createView(data);
+        for (;blockLen <= len - pos; pos += blockLen)
+          this.process(dataView, pos);
+        continue;
+      }
+      buffer.set(data.subarray(pos, pos + take), this.pos);
+      this.pos += take;
+      pos += take;
+      if (this.pos === blockLen) {
+        this.process(view, 0);
+        this.pos = 0;
+      }
+    }
+    this.length += data.length;
+    this.roundClean();
+    return this;
+  }
+  digestInto(out) {
+    aexists(this);
+    aoutput(out, this);
+    this.finished = true;
+    const { buffer, view, blockLen, isLE } = this;
+    let { pos } = this;
+    buffer[pos++] = 128;
+    clean(this.buffer.subarray(pos));
+    if (this.padOffset > blockLen - pos) {
+      this.process(view, 0);
+      pos = 0;
+    }
+    for (let i = pos;i < blockLen; i++)
+      buffer[i] = 0;
+    setBigUint64(view, blockLen - 8, BigInt(this.length * 8), isLE);
+    this.process(view, 0);
+    const oview = createView(out);
+    const len = this.outputLen;
+    if (len % 4)
+      throw new Error("_sha2: outputLen should be aligned to 32bit");
+    const outLen = len / 4;
+    const state = this.get();
+    if (outLen > state.length)
+      throw new Error("_sha2: outputLen bigger than state");
+    for (let i = 0;i < outLen; i++)
+      oview.setUint32(4 * i, state[i], isLE);
+  }
+  digest() {
+    const { buffer, outputLen } = this;
+    this.digestInto(buffer);
+    const res = buffer.slice(0, outputLen);
+    this.destroy();
+    return res;
+  }
+  _cloneInto(to) {
+    to || (to = new this.constructor);
+    to.set(...this.get());
+    const { blockLen, buffer, length, finished, destroyed, pos } = this;
+    to.destroyed = destroyed;
+    to.finished = finished;
+    to.length = length;
+    to.pos = pos;
+    if (length % blockLen)
+      to.buffer.set(buffer);
+    return to;
+  }
+  clone() {
+    return this._cloneInto();
+  }
+}
+var SHA256_IV = /* @__PURE__ */ Uint32Array.from([
+  1779033703,
+  3144134277,
+  1013904242,
+  2773480762,
+  1359893119,
+  2600822924,
+  528734635,
+  1541459225
+]);
+
+// node_modules/@noble/hashes/esm/sha2.js
+var SHA256_K = /* @__PURE__ */ Uint32Array.from([
+  1116352408,
+  1899447441,
+  3049323471,
+  3921009573,
+  961987163,
+  1508970993,
+  2453635748,
+  2870763221,
+  3624381080,
+  310598401,
+  607225278,
+  1426881987,
+  1925078388,
+  2162078206,
+  2614888103,
+  3248222580,
+  3835390401,
+  4022224774,
+  264347078,
+  604807628,
+  770255983,
+  1249150122,
+  1555081692,
+  1996064986,
+  2554220882,
+  2821834349,
+  2952996808,
+  3210313671,
+  3336571891,
+  3584528711,
+  113926993,
+  338241895,
+  666307205,
+  773529912,
+  1294757372,
+  1396182291,
+  1695183700,
+  1986661051,
+  2177026350,
+  2456956037,
+  2730485921,
+  2820302411,
+  3259730800,
+  3345764771,
+  3516065817,
+  3600352804,
+  4094571909,
+  275423344,
+  430227734,
+  506948616,
+  659060556,
+  883997877,
+  958139571,
+  1322822218,
+  1537002063,
+  1747873779,
+  1955562222,
+  2024104815,
+  2227730452,
+  2361852424,
+  2428436474,
+  2756734187,
+  3204031479,
+  3329325298
+]);
+var SHA256_W = /* @__PURE__ */ new Uint32Array(64);
+
+class SHA256 extends HashMD {
+  constructor(outputLen = 32) {
+    super(64, outputLen, 8, false);
+    this.A = SHA256_IV[0] | 0;
+    this.B = SHA256_IV[1] | 0;
+    this.C = SHA256_IV[2] | 0;
+    this.D = SHA256_IV[3] | 0;
+    this.E = SHA256_IV[4] | 0;
+    this.F = SHA256_IV[5] | 0;
+    this.G = SHA256_IV[6] | 0;
+    this.H = SHA256_IV[7] | 0;
+  }
+  get() {
+    const { A, B, C, D, E, F, G, H } = this;
+    return [A, B, C, D, E, F, G, H];
+  }
+  set(A, B, C, D, E, F, G, H) {
+    this.A = A | 0;
+    this.B = B | 0;
+    this.C = C | 0;
+    this.D = D | 0;
+    this.E = E | 0;
+    this.F = F | 0;
+    this.G = G | 0;
+    this.H = H | 0;
+  }
+  process(view, offset) {
+    for (let i = 0;i < 16; i++, offset += 4)
+      SHA256_W[i] = view.getUint32(offset, false);
+    for (let i = 16;i < 64; i++) {
+      const W15 = SHA256_W[i - 15];
+      const W2 = SHA256_W[i - 2];
+      const s0 = rotr(W15, 7) ^ rotr(W15, 18) ^ W15 >>> 3;
+      const s1 = rotr(W2, 17) ^ rotr(W2, 19) ^ W2 >>> 10;
+      SHA256_W[i] = s1 + SHA256_W[i - 7] + s0 + SHA256_W[i - 16] | 0;
+    }
+    let { A, B, C, D, E, F, G, H } = this;
+    for (let i = 0;i < 64; i++) {
+      const sigma1 = rotr(E, 6) ^ rotr(E, 11) ^ rotr(E, 25);
+      const T1 = H + sigma1 + Chi(E, F, G) + SHA256_K[i] + SHA256_W[i] | 0;
+      const sigma0 = rotr(A, 2) ^ rotr(A, 13) ^ rotr(A, 22);
+      const T2 = sigma0 + Maj(A, B, C) | 0;
+      H = G;
+      G = F;
+      F = E;
+      E = D + T1 | 0;
+      D = C;
+      C = B;
+      B = A;
+      A = T1 + T2 | 0;
+    }
+    A = A + this.A | 0;
+    B = B + this.B | 0;
+    C = C + this.C | 0;
+    D = D + this.D | 0;
+    E = E + this.E | 0;
+    F = F + this.F | 0;
+    G = G + this.G | 0;
+    H = H + this.H | 0;
+    this.set(A, B, C, D, E, F, G, H);
+  }
+  roundClean() {
+    clean(SHA256_W);
+  }
+  destroy() {
+    this.set(0, 0, 0, 0, 0, 0, 0, 0);
+    clean(this.buffer);
+  }
+}
+var sha256 = /* @__PURE__ */ createHasher(() => new SHA256);
+
+// node_modules/@noble/hashes/esm/sha256.js
+var sha2562 = sha256;
+// package.json
+var version = "0.6.0";
+
+// src/binding.ts
+var digest = (text) => bytesToHex(sha2562(text));
+function bindSource(target, exemplar, section) {
+  return {
+    source_sha256: digest(target),
+    ...exemplar ? { exemplar_sha256: digest(exemplar) } : {},
+    engine_version: version,
+    ...section ? { section } : {}
+  };
+}
+function isBinding(value) {
+  if (!value || typeof value !== "object")
+    return false;
+  const b = value;
+  const hash = (x) => typeof x === "string" && /^[a-f0-9]{64}$/.test(x);
+  return hash(b.source_sha256) && (b.exemplar_sha256 === undefined || hash(b.exemplar_sha256)) && typeof b.engine_version === "string" && !!b.engine_version.trim() && (b.section === undefined || typeof b.section === "string");
+}
+function sourceStatus(audit, target, exemplar) {
+  const b = audit.binding;
+  if (!b)
+    return "UNVERIFIED";
+  if (target !== undefined && digest(target) !== b.source_sha256)
+    return "STALE";
+  if (b.exemplar_sha256 && exemplar !== undefined && digest(exemplar) !== b.exemplar_sha256)
+    return "STALE";
+  if (target === undefined || audit.mode === "adapt" && !b.exemplar_sha256 || b.exemplar_sha256 && exemplar === undefined)
+    return "UNVERIFIED";
+  return "MATCH";
 }
 
 // src/semantic.ts
@@ -3297,7 +3828,7 @@ var SEMANTIC_GAP_LABELS = {
   exemplar_depth_gap: { zh: "范本深度断层", en: "Exemplar Depth Gap" },
   structural_disconnect: { zh: "段落衔接断裂", en: "Structural Disconnect" }
 };
-var VALID_ROLES = new Set(DISCOURSE_ORDER);
+var VALID_ROLES = new Set(DISCOURSE_ORDER.filter((r) => r !== "unknown"));
 var VALID_CATEGORIES = new Set(Object.keys(SEMANTIC_GAP_LABELS));
 var VALID_SEVERITIES = new Set(["error", "warning", "info"]);
 var VALID_ARC_STATUS = new Set(["aligned", "shallow", "missing"]);
@@ -3309,6 +3840,7 @@ function computeSemanticDistribution(units) {
     evidence: 0,
     interpretation: 0,
     comparison: 0,
+    unknown: 0,
     caveat: 0
   };
   for (const u of units) {
@@ -3365,6 +3897,8 @@ function validateDeepLogicAudit(input) {
   }
   const rec = obj;
   const errors = [];
+  if (rec.binding !== undefined && !isBinding(rec.binding))
+    errors.push("Invalid source binding");
   if (rec.kind !== "mil_deep_logic_audit") {
     errors.push(`Expected kind="mil_deep_logic_audit", got ${String(rec.kind)}.`);
   }
@@ -3404,7 +3938,7 @@ function validateDeepLogicAudit(input) {
       if (!text)
         errors.push(`discourse_units[${i}].text is required.`);
       if (!VALID_ROLES.has(role)) {
-        errors.push(`discourse_units[${i}].role "${role}" invalid. Must be one of: ${DISCOURSE_ORDER.join(", ")}.`);
+        errors.push(`discourse_units[${i}].role "${role}" invalid. Must be one of: ${[...VALID_ROLES].join(", ")}.`);
       }
       if (id && doc && text && VALID_ROLES.has(role)) {
         units.push({
@@ -3506,6 +4040,7 @@ function validateDeepLogicAudit(input) {
   const hasExemplar = units.some((u) => u.doc === "exemplar");
   const mode = rec.mode === "adapt" || hasExemplar || Boolean(arc?.length) ? "adapt" : "single";
   const audit = {
+    binding: rec.binding,
     schema_version: SEMANTIC_AUDIT_SCHEMA_VERSION,
     kind: "mil_deep_logic_audit",
     mode,
@@ -3539,13 +4074,15 @@ function blueprintToUnits(bp, doc, prefix) {
         block_kind: b.kind,
         text: b.kind === "code" && s.text.length > 360 ? `${s.text.slice(0, 360)}
 ...` : s.text,
-        heuristic_role: s.role
+        heuristic_role: s.role,
+        heuristic_reason: s.reason
       });
     }
   }
   return out;
 }
 function prepareDeepAuditPacket(options) {
+  const binding = bindSource(options.targetContent, options.exemplarContent, options.sectionFilter);
   if (options.exemplarContent) {
     const report = compareToBlueprint(options.exemplarContent, options.targetContent, {
       exemplarTitle: options.exemplarTitle,
@@ -3573,7 +4110,9 @@ function prepareDeepAuditPacket(options) {
         partial_moves: report.move_matrix.filter((m) => m.status === "partial").map((m) => `${m.kind} (${m.label_zh})`)
       },
       units: units2,
+      binding,
       instructions_for_agent: [
+        "Copy the packet binding object unchanged into the audit at top level.",
         "Produce a DeepLogicAudit JSON object matching schema_version='0.1.0', kind='mil_deep_logic_audit', mode='adapt'.",
         "1. Re-evaluate every unit's semantic role among: motivation | mechanism | procedure | evidence | interpretation | comparison | caveat. Mark implicit=true whenever the role is inferred from meaning rather than surface keywords.",
         "2. Add `supports` edges (e.g. an evidence unit supporting a mechanism/motivation unit) and concise `weakness` notes on units with subtle logical flaws.",
@@ -3599,7 +4138,9 @@ function prepareDeepAuditPacket(options) {
       target_discourse: bp.discourse
     },
     units,
+    binding,
     instructions_for_agent: [
+      "Copy the packet binding object unchanged into the audit at top level.",
       "Produce a DeepLogicAudit JSON object matching schema_version='0.1.0', kind='mil_deep_logic_audit', mode='single'.",
       "1. Re-evaluate every unit's semantic role among: motivation | mechanism | procedure | evidence | interpretation | comparison | caveat. Mark implicit=true when inferred semantically without explicit cue words.",
       "2. Add `supports` edges linking evidence/interpretation/procedure units to the claims they justify, and add concise `weakness` annotations on units with subtle logical vulnerabilities.",
@@ -3616,7 +4157,7 @@ var escHtml = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({
   '"': "&quot;",
   "'": "&#39;"
 })[c]);
-function createDeepAuditReportHtml(audit) {
+function createDeepAuditReportHtml(audit, target, exemplar) {
   const stats = computeDeepLogicStats(audit);
   const roleColors = {
     motivation: "#2c55c9",
@@ -3625,6 +4166,7 @@ function createDeepAuditReportHtml(audit) {
     evidence: "#2f7d4c",
     interpretation: "#7a3b96",
     comparison: "#a56a16",
+    unknown: "#777",
     caveat: "#b9382c"
   };
   const gapsHtml = audit.semantic_gaps.map((g) => `<div class="gap gap-${g.severity}">` + `<div class="gap-head"><span class="badge">${escHtml(g.severity.toUpperCase())}</span><span class="cat">${escHtml(SEMANTIC_GAP_LABELS[g.category].zh)}</span><strong>${escHtml(g.title)}</strong>${g.location ? `<span class="loc">${escHtml(g.location)}</span>` : ""}</div>` + (g.quote ? `<blockquote>${escHtml(g.quote)}</blockquote>` : "") + `<p>${escHtml(g.explanation)}</p>` + `<p class="fix">→ ${escHtml(g.fix_suggestion)}</p>` + `</div>`).join("");
@@ -3679,6 +4221,7 @@ function createDeepAuditReportHtml(audit) {
 <body>
 <div class="wrap">
   <h1>${escHtml(audit.document_title)}${audit.exemplar_title ? ` ← ${escHtml(audit.exemplar_title)}` : ""}</h1>
+  <div class="meta">原文版本 / Source: <b>${sourceStatus(audit, target, exemplar)}</b> · SHA-256: ${escHtml(audit.binding?.source_sha256 ?? "—")}</div>
   <div class="meta">AI 深度逻辑评分：<strong>${audit.overall_logic_score}/100</strong> · 隐式角色：${stats.implicit_units} · 推理支持边：${stats.support_edges} · 语义缺口：${audit.semantic_gaps.length}${audit.generated_by ? ` · ${escHtml(audit.generated_by)}` : ""}</div>
   <div class="summary">${escHtml(audit.summary)}</div>
   <h2>深度语义漏洞（正则无法检出）</h2>
@@ -4019,7 +4562,6 @@ function analyzeInput(input, options = {}) {
 
 // src/mcp.ts
 var SERVER_NAME = "manuscript-ir-linter";
-var SERVER_VERSION = "0.5.1";
 var DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 var SUPPORTED_PROTOCOL_VERSIONS = new Set([
   "2024-11-05",
@@ -4242,7 +4784,7 @@ var MCP_TOOLS = [
   },
   {
     name: "compare_to_blueprint",
-    description: "Extract the logic blueprint from an exemplar document and compare a target draft against it. Returns an alignment score (0-100), move-by-move matrix (matched/partial/missing), prioritized P0/P1/P2 revision actions, and a ready-to-use revision prompt.",
+    description: "Extract the logic blueprint from an exemplar document and compare a target draft against it. Returns an alignment score (0-100 or null if inapplicable), move-by-move matrix (matched/partial/missing), prioritized P0/P1/P2 revision actions, and a ready-to-use revision prompt.",
     inputSchema: {
       type: "object",
       properties: {
@@ -4338,6 +4880,8 @@ var MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        target_content: { type: "string", description: "Exact current target text for hash comparison" },
+        exemplar_content: { type: "string", description: "Exact exemplar text for adaptation audits" },
         audit: {
           description: "DeepLogicAudit JSON object or JSON string produced by the AI agent."
         },
@@ -4369,8 +4913,8 @@ var MCP_RESOURCES = [
     mimeType: "application/schema+json"
   },
   {
-    uri: "manuscript-ir://schema/report-0.2.0",
-    name: "Unified Audit Report 0.2.0 JSON Schema",
+    uri: "manuscript-ir://schema/report-0.3.0",
+    name: "Unified Audit Report 0.3.0 JSON Schema",
     description: "Versioned machine-readable report contract returned by CLI and MCP.",
     mimeType: "application/schema+json"
   },
@@ -4717,16 +5261,19 @@ async function callTool(name, args = {}) {
           ]
         };
       }
+      const target = typeof args.target_content === "string" ? args.target_content : undefined;
+      const exemplar = typeof args.exemplar_content === "string" ? args.exemplar_content : undefined;
       const outJson = typeof args.output_json_path === "string" ? args.output_json_path.trim() : "";
       const outHtml = typeof args.output_html_path === "string" ? args.output_html_path.trim() : "";
       if (outJson) {
         await writeFile(outJson, JSON.stringify(check.audit, null, 2), "utf8");
       }
       if (outHtml) {
-        await writeFile(outHtml, createDeepAuditReportHtml(check.audit), "utf8");
+        await writeFile(outHtml, createDeepAuditReportHtml(check.audit, target, exemplar), "utf8");
       }
       const payload = {
         valid: true,
+        source_status: sourceStatus(check.audit, target, exemplar),
         mode: check.audit.mode,
         overall_logic_score: check.audit.overall_logic_score,
         stats: check.stats,
@@ -4762,13 +5309,13 @@ function readResource(uri) {
       ]
     };
   }
-  if (uri === "manuscript-ir://schema/report-0.2.0") {
+  if (uri === "manuscript-ir://schema/report-0.2.0" || uri === "manuscript-ir://schema/report-0.3.0") {
     return {
       contents: [
         {
           uri,
           mimeType: "application/schema+json",
-          text: JSON.stringify(report_0_2_0_schema_default, null, 2)
+          text: JSON.stringify(uri.endsWith("0.3.0") ? report_0_3_0_schema_default : report_0_2_0_schema_default, null, 2)
         }
       ]
     };
@@ -4884,7 +5431,7 @@ function getPrompt(name, args = {}) {
 ` + `1. Call prepare_deep_logic_packet with target_file_path="${filePath}"${sec}.
 ` + `2. Read every numbered unit (T1..Tm) carefully and judge its true semantic role (motivation | mechanism | procedure | evidence | interpretation | comparison | caveat), marking implicit=true whenever there is no surface connective.
 ` + `3. Add supports edges (argument graph) and surface deep semantic_gaps that regex cannot catch (unstated_assumption, scope_shift, unsupported_leap, false_equivalence, missing_counterargument, structural_disconnect).
-` + `4. Call save_deep_logic_audit to strictly validate your JSON${out} so the user can drop it directly into https://limen.codes/mil/ for interactive offline visualization.`
+` + `4. Copy the packet binding unchanged into the audit. Call save_deep_logic_audit to strictly validate your JSON${out} so the user can drop it directly into https://limen.codes/mil/ for interactive offline visualization.`
           }
         }
       ]
@@ -4906,7 +5453,7 @@ function getPrompt(name, args = {}) {
 ` + `1. Call prepare_deep_logic_packet with exemplar_file_path="${exPath}", target_file_path="${tgPath}"${sec}.
 ` + `2. Annotate key exemplar units (E*) and target units (T*) with true semantic 7-role labels, implicit flags, supports edges, and per-unit weakness notes.
 ` + `3. Identify deep semantic_gaps, map the exemplar's rhetorical progression in adaptation_arc, and draft grounded paragraph_rewrites (NEVER fabricate CLI flags, APIs, or numbers — list anything unverified under factual_checks_needed).
-` + `4. Call save_deep_logic_audit to validate your JSON${out} so the user can open it offline in https://limen.codes/mil/.`
+` + `4. Copy the packet binding unchanged into the audit. Call save_deep_logic_audit to validate your JSON${out} so the user can open it offline in https://limen.codes/mil/.`
           }
         }
       ]
@@ -4935,7 +5482,7 @@ async function handleJsonRpcMessage(msg) {
           },
           serverInfo: {
             name: SERVER_NAME,
-            version: SERVER_VERSION
+            version
           },
           instructions: "Offline two-layer logic & structure linter for Manuscript IR JSON and Markdown drafts. Use lint_manuscript to audit structure + prose arguments, compile_markdown_to_ir to build IR from Markdown, analyze_impact before editing core sections/concepts, and export_audit_report to produce standalone HTML reports."
         }

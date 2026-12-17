@@ -57,7 +57,7 @@ node bin/manuscript-ir-linter.mjs mcp
    - Surface deep `semantic_gaps` (`unstated_assumption`, `scope_shift`, `unsupported_leap`, `false_equivalence`, `missing_counterargument`, `exemplar_depth_gap`, `structural_disconnect`).
    - In `adapt` mode, write `adaptation_arc` and `paragraph_rewrites`.
 3. **Never fabricate domain facts**: preserve real APIs, CLI flags, and measurements; list anything unverified inside `factual_checks_needed`.
-4. **Validate & hand off to the offline visualizer**: call `save_deep_logic_audit` with `output_json_path` (e.g. `deep-logic-audit.json`) and optional `output_html_path`. Tell the user they can drag-and-drop `deep-logic-audit.json` directly into `https://limen.codes/mil/` to explore the AI semantic coloring, support edges, and rewrite diffs interactively offline.
+4. Copy the packet’s top-level `binding` unchanged into the audit. Pass the current `target_content` and, for adaptation, `exemplar_content` for version checks. **Validate & hand off to the offline visualizer**: call `save_deep_logic_audit` with `output_json_path` (e.g. `deep-logic-audit.json`) and optional `output_html_path`. Tell the user they can drag-and-drop `deep-logic-audit.json` directly into `https://limen.codes/mil/` to explore the AI semantic coloring, support edges, and rewrite diffs interactively offline.
 
 ## Progressive References
 

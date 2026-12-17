@@ -2639,3 +2639,8 @@ mark.proof-mark.sev-info {
     animation-duration: 0.01ms !important;
   }
 }
+
+.sent-role.sr-unknown { background: transparent; color: inherit; }
+.sr-unknown .sent-tag { color: var(--ink-soft); }
+#checks { display: block; margin-top: 4px; color: var(--ink-soft); }
+.role-dot-unknown, .dna-seg.r-unknown { background: var(--ink-quiet); }

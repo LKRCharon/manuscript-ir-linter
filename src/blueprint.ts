@@ -220,7 +220,7 @@ export interface AnnotatedBlock {
 }
 
 export interface LogicBlueprint {
-  version: "0.2.0";
+  version: "0.3.0";
   title: string;
   source_kind: "latex" | "markdown" | "ir";
   telemetry: StructuralTelemetry;
@@ -274,8 +274,8 @@ export interface AdaptationAction {
 }
 
 export interface AdaptationReport {
-  version: "0.2.0";
-  alignment_score: number;
+  version: "0.3.0";
+  alignment_score: number | null;
   exemplar: LogicBlueprint;
   target: LogicBlueprint;
   optional_moves: MoveKind[];
@@ -736,7 +736,7 @@ export function extractLogicBlueprint(
   const chains = computeLogicChainMetrics(annotatedBlocks);
 
   return {
-    version: "0.2.0",
+    version: "0.3.0",
     title: ir.document.title,
     source_kind: sourceKind,
     telemetry: {
@@ -1151,11 +1151,11 @@ export function compareToBlueprint(
   const codeParity =
     exemplar.telemetry.code_blocks > 0
       ? Math.min(1, target.telemetry.code_blocks / exemplar.telemetry.code_blocks) * 15
-      : 15;
+      : 0;
   const refParity =
     exemplar.telemetry.cross_refs > 0
       ? Math.min(1, target.telemetry.cross_refs / exemplar.telemetry.cross_refs) * 10
-      : 10;
+      : 0;
   const orderPenalty = Math.min(
     12,
     orderInversions.reduce(
@@ -1163,9 +1163,12 @@ export function compareToBlueprint(
       0,
     ),
   );
-  const alignmentScore = Math.max(
+  const applicableWeight = (exemplar.moves.length > notApplicable ? 75 : 0)
+    + (exemplar.telemetry.code_blocks ? 15 : 0)
+    + (exemplar.telemetry.cross_refs ? 10 : 0);
+  const alignmentScore = !applicableWeight ? null : Math.max(
     0,
-    Math.min(100, Math.round(moveScore + codeParity + refParity - orderPenalty)),
+    Math.min(100, Math.round((moveScore + codeParity + refParity) * 100 / applicableWeight - orderPenalty)),
   );
 
   // Build ready-to-paste AI revision prompt
@@ -1179,7 +1182,7 @@ export function compareToBlueprint(
   const optNoteZh = optionalMoves.length
     ? `\n- 以下范本模块已按条件标记为「不适用」，无需硬凑：${optionalMoves.map((m) => MOVE_SPECS[m].labelZh).join("、")}。`
     : "";
-  const aiPromptZh = `请参照范本「${exemplar.title}」的写作逻辑与结构骨架，修订我的目标文稿「${target.title}」（当前逻辑对齐度 ${alignmentScore}/100）。
+  const aiPromptZh = `请参照范本「${exemplar.title}」的写作逻辑与结构骨架，修订我的目标文稿「${target.title}」（当前逻辑对齐度 ${alignmentScore === null ? "N/A" : alignmentScore + "/100"}）。
 
 要求：
 - 严守目标文稿自身的真实工具包 API、技术事实与术语，不得编造不存在的命令或实验数字（未知之处留出清晰 TODO 占位并提示我补充）。${optNoteZh}
@@ -1201,7 +1204,7 @@ ${p0p1Zh || "（当前核心逻辑环节已基本对齐，请侧重润色衔接�
   const optNoteEn = optionalMoves.length
     ? `\n- The following exemplar modules are marked N/A for this chapter and should NOT be forced in: ${optionalMoves.map((m) => MOVE_SPECS[m].labelEn).join(", ")}.`
     : "";
-  const aiPromptEn = `Revise "${target.title}" by adapting the structural and pedagogical logic extracted from exemplar "${exemplar.title}" (current alignment: ${alignmentScore}/100).
+  const aiPromptEn = `Revise "${target.title}" by adapting the structural and pedagogical logic extracted from exemplar "${exemplar.title}" (current alignment: ${alignmentScore === null ? "N/A" : alignmentScore + "/100"}).
 
 Constraints:
 - Preserve all real domain facts, APIs, and terminology of the target draft; mark any unverified CLI flags or outputs as explicit TODOs rather than fabricating them.${optNoteEn}
@@ -1214,7 +1217,7 @@ Exemplar logical flow: ${exemplar.move_sequence
     .join(" -> ")}`;
 
   return {
-    version: "0.2.0",
+    version: "0.3.0",
     alignment_score: alignmentScore,
     exemplar,
     target,

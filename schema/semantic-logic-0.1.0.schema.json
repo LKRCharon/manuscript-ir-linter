@@ -15,6 +15,16 @@
   ],
   "properties": {
     "schema_version": { "const": "0.1.0" },
+    "binding": {
+      "type": "object",
+      "required": ["source_sha256", "engine_version"],
+      "properties": {
+        "source_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "exemplar_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "engine_version": { "type": "string", "minLength": 1 },
+        "section": { "type": "string" }
+      }
+    },
     "kind": { "const": "mil_deep_logic_audit" },
     "mode": {
       "type": "string",

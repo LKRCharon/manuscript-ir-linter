@@ -12,6 +12,16 @@ Unifies [LogicLint](https://github.com/LKRCharon/logiclint)'s micro prose argume
 
 </div>
 
+## v0.6.0 · Reading the results
+
+Standard lint reports structural errors and argument signals separately. A structural pass means no structural errors were found. Evidence consistency and semantic review remain `UNKNOWN` even if the text contains numbers and a conclusion. Inapplicable alignment returns `null` (N/A). Sentences without a matching rule use `unknown`.
+
+Unified report 0.3.0 adds `checks` and retains legacy scores for compatibility. Copy the packet’s `binding` unchanged into the deep audit. Compare the exact inputs, including line endings, with the command below. Omit the exemplar for a single draft. The result is `MATCH`, `STALE` for changed text, or `UNVERIFIED` for missing inputs or bindings.
+
+```sh
+node bin/manuscript-ir-linter.mjs validate-deep audit.json target.md exemplar.md
+```
+
 ---
 
 ## Key Capabilities
@@ -75,7 +85,7 @@ Pre-built single-file executable at [`bin/manuscript-ir-linter-mcp.mjs`](bin/man
 ```
 
 - **9 Tools**: `prepare_deep_logic_packet`, `save_deep_logic_audit`, `extract_logic_blueprint`, `compare_to_blueprint`, `lint_manuscript`, `compile_markdown_to_ir`, `analyze_impact`, `export_audit_report`, `list_rules`.
-- **5 Resources**: `ir-0.2.0`, `report-0.2.0`, `semantic-logic-0.1.0`, `rules/catalog`, `guide/workflow`.
+- **5 Resources**: `ir-0.2.0`, `report-0.3.0`, `semantic-logic-0.1.0`, `rules/catalog`, `guide/workflow`.
 - **5 Prompts**: `deep_semantic_audit`, `deep_adapt_to_exemplar`, `review_manuscript`, `plan_safe_edit`, `adapt_to_exemplar`.
 
 ---
@@ -142,7 +152,7 @@ This section outlines the core constraint.
 <!-- ir:density derivation -->
 ```
 
-- JSON Schemas: [`manuscript-ir-0.2.0.schema.json`](schema/manuscript-ir-0.2.0.schema.json) (100% compatible with [`0.1.0`](schema/manuscript-ir-0.1.0.schema.json)), [`report-0.2.0.schema.json`](schema/report-0.2.0.schema.json), and [`semantic-logic-0.1.0.schema.json`](schema/semantic-logic-0.1.0.schema.json).
+- JSON Schemas: [`manuscript-ir-0.2.0.schema.json`](schema/manuscript-ir-0.2.0.schema.json) (100% compatible with [`0.1.0`](schema/manuscript-ir-0.1.0.schema.json)), [`report-0.3.0.schema.json`](schema/report-0.3.0.schema.json), and [`semantic-logic-0.1.0.schema.json`](schema/semantic-logic-0.1.0.schema.json).
 
 ---
 
@@ -161,7 +171,7 @@ Requires [Bun](https://bun.sh/). **Zero third-party runtime dependencies** (`typ
 ```bash
 bun install
 
-# Typecheck + build (Web / CLI / MCP) + 21 unit & e2e tests + 14 regression fixtures
+# Typecheck + build (Web / CLI / MCP) + 26 unit & e2e tests + 14 regression fixtures
 bun run check
 
 # Run the prose rule regression suite directly

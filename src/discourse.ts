@@ -7,6 +7,7 @@ export type DiscourseRole =
   | "evidence"
   | "interpretation"
   | "comparison"
+  | "unknown"
   | "caveat";
 
 export interface DiscourseRoleSpec {
@@ -26,10 +27,14 @@ export const DISCOURSE_ORDER: DiscourseRole[] = [
   "evidence",
   "interpretation",
   "comparison",
-  "caveat",
+  "caveat", "unknown",
 ];
 
 export const DISCOURSE_SPECS: Record<DiscourseRole, DiscourseRoleSpec> = {
+  unknown: {
+    role: "unknown", labelZh: "未识别", shortZh: "未知", labelEn: "Unknown", shortEn: "Unknown",
+    descZh: "未命中角色规则", descEn: "No role rule matched",
+  },
   motivation: {
     role: "motivation",
     labelZh: "动机与目标",
@@ -96,6 +101,8 @@ export const DISCOURSE_SPECS: Record<DiscourseRole, DiscourseRoleSpec> = {
 };
 
 export interface ColoredSentence {
+  source: "rule" | "model" | "human";
+  reason: string;
   text: string;
   role: DiscourseRole;
   score: number;
@@ -225,7 +232,7 @@ export function classifySentenceRole(
   prevRole?: DiscourseRole,
 ): ColoredSentence {
   const text = sentence.trim();
-  if (!text) return { text: "", role: "mechanism", score: 0 };
+  const matches = new Map<DiscourseRole, string>();
 
   const scores: Record<DiscourseRole, number> = {
     motivation: 0,
@@ -234,11 +241,13 @@ export function classifySentenceRole(
     evidence: 0,
     interpretation: 0,
     comparison: 0,
-    caveat: 0,
+    unknown: 0, caveat: 0,
   };
 
   for (const rule of SENTENCE_RULES) {
-    if (rule.re.test(text)) {
+    const hit = text.match(rule.re);
+    if (hit) {
+      if (!matches.has(rule.role)) matches.set(rule.role, hit[0]);
       scores[rule.role] += rule.weight;
     }
   }
@@ -261,13 +270,10 @@ export function classifySentenceRole(
       bestRole = role;
     }
   }
-  if (bestScore <= 0) {
-    const inheritable =
-      prevRole && prevRole !== "caveat" && prevRole !== "motivation";
-    bestRole = inheritable ? prevRole : "mechanism";
-    bestScore = 0.5;
-  }
-  return { text, role: bestRole, score: Number(bestScore.toFixed(2)) };
+  if (bestScore <= 0) return { text, role: "unknown", score: 0, source: "rule", reason: "no match" };
+  return { text, role: bestRole, score: Number(bestScore.toFixed(2)), source: "rule",
+    reason: matches.get(bestRole)! };
+
 }
 
 export function classifyParagraphSentences(
@@ -281,7 +287,7 @@ export function classifyParagraphSentences(
 } {
   if (kind === "figure") {
     return {
-      sentences: [{ text, role: "evidence", score: 5 }],
+      sentences: [{ text, role: "evidence", score: 5, source: "rule", reason: "figure" }],
       primaryRole: "evidence",
       secondaryRole: null,
     };
@@ -289,7 +295,7 @@ export function classifyParagraphSentences(
   if (kind === "code") {
     const role: DiscourseRole = isOutputBlock ? "evidence" : "procedure";
     return {
-      sentences: [{ text, role, score: 5 }],
+      sentences: [{ text, role, score: 5, source: "rule", reason: isOutputBlock ? "output" : "code" }],
       primaryRole: role,
       secondaryRole: null,
     };
@@ -308,8 +314,8 @@ export function classifyParagraphSentences(
 
   if (sentences.length === 0) {
     return {
-      sentences: [{ text, role: "mechanism", score: 0.5 }],
-      primaryRole: "mechanism",
+      sentences: [{ text, role: "unknown", score: 0, source: "rule", reason: "no match" }],
+      primaryRole: "unknown",
       secondaryRole: null,
     };
   }
@@ -343,7 +349,7 @@ export function computeDiscourseDistribution(
     evidence: 0,
     interpretation: 0,
     comparison: 0,
-    caveat: 0,
+    unknown: 0, caveat: 0,
   };
   let total = 0;
   for (const b of blocks) {

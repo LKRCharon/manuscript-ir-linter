@@ -75,7 +75,10 @@ export interface ParagraphRewriteProposal {
   factual_checks_needed?: string[];
 }
 
+import { bindSource, isBinding, sourceStatus, type SourceBinding } from "./binding";
+
 export interface DeepLogicAudit {
+  binding?: SourceBinding;
   schema_version: "0.1.0";
   kind: "mil_deep_logic_audit";
   mode: "single" | "adapt";
@@ -113,9 +116,11 @@ export interface DeepAuditScaffoldUnit {
   block_kind: "paragraph" | "code" | "figure";
   text: string;
   heuristic_role: DiscourseRole;
+  heuristic_reason: string;
 }
 
 export interface DeepAuditPacket {
+  binding: SourceBinding;
   schema_version: "0.1.0";
   mode: "single" | "adapt";
   document_title: string;
@@ -123,7 +128,7 @@ export interface DeepAuditPacket {
   heuristic_baseline: {
     target_discourse: DiscourseDistribution;
     exemplar_discourse?: DiscourseDistribution;
-    alignment_score?: number;
+    alignment_score?: number | null;
     optional_moves?: MoveKind[];
     order_inversions?: string[];
     missing_moves?: string[];
@@ -133,7 +138,7 @@ export interface DeepAuditPacket {
   instructions_for_agent: string;
 }
 
-const VALID_ROLES = new Set<string>(DISCOURSE_ORDER);
+const VALID_ROLES = new Set<string>(DISCOURSE_ORDER.filter(r => r !== "unknown"));
 const VALID_CATEGORIES = new Set<string>(Object.keys(SEMANTIC_GAP_LABELS));
 const VALID_SEVERITIES = new Set(["error", "warning", "info"]);
 const VALID_ARC_STATUS = new Set(["aligned", "shallow", "missing"]);
@@ -156,7 +161,7 @@ export function computeSemanticDistribution(
     evidence: 0,
     interpretation: 0,
     comparison: 0,
-    caveat: 0,
+    unknown: 0, caveat: 0,
   };
   for (const u of units) {
     if (VALID_ROLES.has(u.role)) {
@@ -228,6 +233,7 @@ export function validateDeepLogicAudit(
   const rec = obj as Record<string, unknown>;
   const errors: string[] = [];
 
+  if (rec.binding !== undefined && !isBinding(rec.binding)) errors.push("Invalid source binding");
   if (rec.kind !== "mil_deep_logic_audit") {
     errors.push(`Expected kind="mil_deep_logic_audit", got ${String(rec.kind)}.`);
   }
@@ -268,7 +274,7 @@ export function validateDeepLogicAudit(
       if (!text) errors.push(`discourse_units[${i}].text is required.`);
       if (!VALID_ROLES.has(role)) {
         errors.push(
-          `discourse_units[${i}].role "${role}" invalid. Must be one of: ${DISCOURSE_ORDER.join(", ")}.`,
+          `discourse_units[${i}].role "${role}" invalid. Must be one of: ${[...VALID_ROLES].join(", ")}.`,
         );
       }
       if (id && doc && text && VALID_ROLES.has(role)) {
@@ -408,6 +414,7 @@ export function validateDeepLogicAudit(
       : "single";
 
   const audit: DeepLogicAudit = {
+    binding: rec.binding as SourceBinding | undefined,
     schema_version: SEMANTIC_AUDIT_SCHEMA_VERSION,
     kind: "mil_deep_logic_audit",
     mode,
@@ -456,6 +463,7 @@ function blueprintToUnits(
             ? `${s.text.slice(0, 360)}\n...`
             : s.text,
         heuristic_role: s.role,
+        heuristic_reason: s.reason,
       });
     }
   }
@@ -471,6 +479,7 @@ export function prepareDeepAuditPacket(options: {
   proseProfile?: ProseProfile;
   optionalMoves?: MoveKind[];
 }): DeepAuditPacket {
+  const binding = bindSource(options.targetContent, options.exemplarContent, options.sectionFilter);
   if (options.exemplarContent) {
     const report: AdaptationReport = compareToBlueprint(
       options.exemplarContent,
@@ -506,7 +515,9 @@ export function prepareDeepAuditPacket(options: {
           .map((m) => `${m.kind} (${m.label_zh})`),
       },
       units,
+      binding,
       instructions_for_agent: [
+        "Copy the packet binding object unchanged into the audit at top level.",
         "Produce a DeepLogicAudit JSON object matching schema_version='0.1.0', kind='mil_deep_logic_audit', mode='adapt'.",
         "1. Re-evaluate every unit's semantic role among: motivation | mechanism | procedure | evidence | interpretation | comparison | caveat. Mark implicit=true whenever the role is inferred from meaning rather than surface keywords.",
         "2. Add `supports` edges (e.g. an evidence unit supporting a mechanism/motivation unit) and concise `weakness` notes on units with subtle logical flaws.",
@@ -532,7 +543,9 @@ export function prepareDeepAuditPacket(options: {
       target_discourse: bp.discourse,
     },
     units,
+    binding,
     instructions_for_agent: [
+      "Copy the packet binding object unchanged into the audit at top level.",
       "Produce a DeepLogicAudit JSON object matching schema_version='0.1.0', kind='mil_deep_logic_audit', mode='single'.",
       "1. Re-evaluate every unit's semantic role among: motivation | mechanism | procedure | evidence | interpretation | comparison | caveat. Mark implicit=true when inferred semantically without explicit cue words.",
       "2. Add `supports` edges linking evidence/interpretation/procedure units to the claims they justify, and add concise `weakness` annotations on units with subtle logical vulnerabilities.",
@@ -555,7 +568,7 @@ const escHtml = (x: unknown) =>
       })[c]!,
   );
 
-export function createDeepAuditReportHtml(audit: DeepLogicAudit): string {
+export function createDeepAuditReportHtml(audit: DeepLogicAudit, target?: string, exemplar?: string): string {
   const stats = computeDeepLogicStats(audit);
   const roleColors: Record<DiscourseRole, string> = {
     motivation: "#2c55c9",
@@ -564,7 +577,7 @@ export function createDeepAuditReportHtml(audit: DeepLogicAudit): string {
     evidence: "#2f7d4c",
     interpretation: "#7a3b96",
     comparison: "#a56a16",
-    caveat: "#b9382c",
+    unknown: "#777", caveat: "#b9382c",
   };
   const gapsHtml = audit.semantic_gaps
     .map(
@@ -665,6 +678,7 @@ export function createDeepAuditReportHtml(audit: DeepLogicAudit): string {
 <body>
 <div class="wrap">
   <h1>${escHtml(audit.document_title)}${audit.exemplar_title ? ` ← ${escHtml(audit.exemplar_title)}` : ""}</h1>
+  <div class="meta">原文版本 / Source: <b>${sourceStatus(audit, target, exemplar)}</b> · SHA-256: ${escHtml(audit.binding?.source_sha256 ?? "—")}</div>
   <div class="meta">AI 深度逻辑评分：<strong>${audit.overall_logic_score}/100</strong> · 隐式角色：${stats.implicit_units} · 推理支持边：${stats.support_edges} · 语义缺口：${audit.semantic_gaps.length}${audit.generated_by ? ` · ${escHtml(audit.generated_by)}` : ""}</div>
   <div class="summary">${escHtml(audit.summary)}</div>
   <h2>深度语义漏洞（正则无法检出）</h2>

@@ -2,6 +2,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import process from "node:process";
 import irSchema020 from "../schema/manuscript-ir-0.2.0.schema.json";
+import reportSchema030 from "../schema/report-0.3.0.schema.json";
 import reportSchema020 from "../schema/report-0.2.0.schema.json";
 import semanticSchema010 from "../schema/semantic-logic-0.1.0.schema.json";
 import {
@@ -27,7 +28,8 @@ import {
 } from "./index";
 
 const SERVER_NAME = "manuscript-ir-linter";
-const SERVER_VERSION = "0.5.1";
+import { sourceStatus } from "./binding";
+import { version as SERVER_VERSION } from "../package.json";
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   "2024-11-05",
@@ -277,7 +279,7 @@ const MCP_TOOLS = [
   {
     name: "compare_to_blueprint",
     description:
-      "Extract the logic blueprint from an exemplar document and compare a target draft against it. Returns an alignment score (0-100), move-by-move matrix (matched/partial/missing), prioritized P0/P1/P2 revision actions, and a ready-to-use revision prompt.",
+      "Extract the logic blueprint from an exemplar document and compare a target draft against it. Returns an alignment score (0-100 or null if inapplicable), move-by-move matrix (matched/partial/missing), prioritized P0/P1/P2 revision actions, and a ready-to-use revision prompt.",
     inputSchema: {
       type: "object",
       properties: {
@@ -378,6 +380,8 @@ const MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        target_content: { type: "string", description: "Exact current target text for hash comparison" },
+        exemplar_content: { type: "string", description: "Exact exemplar text for adaptation audits" },
         audit: {
           description:
             "DeepLogicAudit JSON object or JSON string produced by the AI agent.",
@@ -413,8 +417,8 @@ const MCP_RESOURCES = [
     mimeType: "application/schema+json",
   },
   {
-    uri: "manuscript-ir://schema/report-0.2.0",
-    name: "Unified Audit Report 0.2.0 JSON Schema",
+    uri: "manuscript-ir://schema/report-0.3.0",
+    name: "Unified Audit Report 0.3.0 JSON Schema",
     description: "Versioned machine-readable report contract returned by CLI and MCP.",
     mimeType: "application/schema+json",
   },
@@ -861,6 +865,8 @@ async function callTool(
           ],
         };
       }
+      const target = typeof args.target_content === "string" ? args.target_content : undefined;
+      const exemplar = typeof args.exemplar_content === "string" ? args.exemplar_content : undefined;
       const outJson =
         typeof args.output_json_path === "string"
           ? args.output_json_path.trim()
@@ -873,10 +879,11 @@ async function callTool(
         await writeFile(outJson, JSON.stringify(check.audit, null, 2), "utf8");
       }
       if (outHtml) {
-        await writeFile(outHtml, createDeepAuditReportHtml(check.audit), "utf8");
+        await writeFile(outHtml, createDeepAuditReportHtml(check.audit, target, exemplar), "utf8");
       }
       const payload = {
         valid: true,
+        source_status: sourceStatus(check.audit, target, exemplar),
         mode: check.audit.mode,
         overall_logic_score: check.audit.overall_logic_score,
         stats: check.stats,
@@ -916,13 +923,13 @@ function readResource(uri: string): {
       ],
     };
   }
-  if (uri === "manuscript-ir://schema/report-0.2.0") {
+  if (uri === "manuscript-ir://schema/report-0.2.0" || uri === "manuscript-ir://schema/report-0.3.0") {
     return {
       contents: [
         {
           uri,
           mimeType: "application/schema+json",
-          text: JSON.stringify(reportSchema020, null, 2),
+          text: JSON.stringify(uri.endsWith("0.3.0") ? reportSchema030 : reportSchema020, null, 2),
         },
       ],
     };
@@ -1049,7 +1056,7 @@ function getPrompt(name: string, args: Record<string, unknown> = {}) {
               `1. Call prepare_deep_logic_packet with target_file_path="${filePath}"${sec}.\n` +
               `2. Read every numbered unit (T1..Tm) carefully and judge its true semantic role (motivation | mechanism | procedure | evidence | interpretation | comparison | caveat), marking implicit=true whenever there is no surface connective.\n` +
               `3. Add supports edges (argument graph) and surface deep semantic_gaps that regex cannot catch (unstated_assumption, scope_shift, unsupported_leap, false_equivalence, missing_counterargument, structural_disconnect).\n` +
-              `4. Call save_deep_logic_audit to strictly validate your JSON${out} so the user can drop it directly into https://limen.codes/mil/ for interactive offline visualization.`,
+              `4. Copy the packet binding unchanged into the audit. Call save_deep_logic_audit to strictly validate your JSON${out} so the user can drop it directly into https://limen.codes/mil/ for interactive offline visualization.`,
           },
         },
       ],
@@ -1075,7 +1082,7 @@ function getPrompt(name: string, args: Record<string, unknown> = {}) {
               `1. Call prepare_deep_logic_packet with exemplar_file_path="${exPath}", target_file_path="${tgPath}"${sec}.\n` +
               `2. Annotate key exemplar units (E*) and target units (T*) with true semantic 7-role labels, implicit flags, supports edges, and per-unit weakness notes.\n` +
               `3. Identify deep semantic_gaps, map the exemplar's rhetorical progression in adaptation_arc, and draft grounded paragraph_rewrites (NEVER fabricate CLI flags, APIs, or numbers — list anything unverified under factual_checks_needed).\n` +
-              `4. Call save_deep_logic_audit to validate your JSON${out} so the user can open it offline in https://limen.codes/mil/.`,
+              `4. Copy the packet binding unchanged into the audit. Call save_deep_logic_audit to validate your JSON${out} so the user can open it offline in https://limen.codes/mil/.`,
           },
         },
       ],

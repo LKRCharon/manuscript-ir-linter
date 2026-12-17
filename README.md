@@ -12,6 +12,16 @@
 
 </div>
 
+## v0.6.0 · 如何解读检查结果
+
+常规检查分别报告结构错误和论证信号。即使一句话同时包含数据和“因此”，证据一致性与语义审查仍显示为 `UNKNOWN`。结构通过仅表示未发现结构错误。范本没有适用维度时返回 `null`，界面显示 N/A。未命中规则的句子标为 `unknown`。
+
+统一报告 0.3.0 新增 `checks`。旧分数字段只用于兼容。生成深度报告时，请原样复制审查包的 `binding`。用下方命令核对原文版本，单稿审查省略最后的范本参数。原文一致为 `MATCH`，变更为 `STALE`，缺少原文或绑定为 `UNVERIFIED`。哈希覆盖完整输入，包括换行符。
+
+```sh
+node bin/manuscript-ir-linter.mjs validate-deep audit.json target.md exemplar.md
+```
+
 ---
 
 ## 核心能力一览
@@ -85,7 +95,7 @@ flowchart LR
 | **范本适配工具** | `extract_logic_blueprint` / `compare_to_blueprint` | 提取范本骨架并对比目标稿（含顺序反转检测与条件模块 `optional_moves`） |
 | **结构与论证工具** | `lint_manuscript` / `compile_markdown_to_ir` / `analyze_impact` / `export_audit_report` / `list_rules` | 双层检查、Markdown 编译 IR、改稿下游影响分析、导出独立 HTML、查询规则目录 |
 | **内置 Prompts** | `deep_semantic_audit`、`deep_adapt_to_exemplar`、`review_manuscript`、`plan_safe_edit`、`adapt_to_exemplar` | 一键触发对应工作流 |
-| **内置 Resources** | `ir-0.2.0`、`report-0.2.0`、`semantic-logic-0.1.0`、`rules/catalog`、`guide/workflow` | Schema 契约、规则表与保守审稿规范 |
+| **内置 Resources** | `ir-0.2.0`、`report-0.3.0`、`semantic-logic-0.1.0`、`rules/catalog`、`guide/workflow` | Schema 契约、规则表与保守审稿规范 |
 
 ---
 
@@ -155,7 +165,7 @@ ln -s /绝对路径/manuscript-ir-linter/skills/manuscript-ir-linter ~/.agents/s
 <!-- ir:density derivation -->
 ```
 
-- JSON Schemas：[`manuscript-ir-0.2.0.schema.json`](schema/manuscript-ir-0.2.0.schema.json)（100% 兼容 [`0.1.0`](schema/manuscript-ir-0.1.0.schema.json)）、[`report-0.2.0.schema.json`](schema/report-0.2.0.schema.json)、[`semantic-logic-0.1.0.schema.json`](schema/semantic-logic-0.1.0.schema.json)。
+- JSON Schemas：[`manuscript-ir-0.2.0.schema.json`](schema/manuscript-ir-0.2.0.schema.json)（100% 兼容 [`0.1.0`](schema/manuscript-ir-0.1.0.schema.json)）、[`report-0.3.0.schema.json`](schema/report-0.3.0.schema.json)、[`semantic-logic-0.1.0.schema.json`](schema/semantic-logic-0.1.0.schema.json)。
 
 ---
 
@@ -174,7 +184,7 @@ ln -s /绝对路径/manuscript-ir-linter/skills/manuscript-ir-linter ~/.agents/s
 ```bash
 bun install
 
-# 类型检查 + 构建（Web / CLI / MCP）+ 21 项单元与端到端测试 + 14 组规则回归评测
+# 类型检查 + 构建（Web / CLI / MCP）+ 26 项单元与端到端测试 + 14 组规则回归评测
 bun run check
 
 # 单独运行回归夹具评测

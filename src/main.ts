@@ -1,3 +1,5 @@
+import { checksFor } from "./engine";
+import { sourceStatus } from "./binding";
 import {
   analyzeInput,
   classifyParagraphSentences,
@@ -166,7 +168,7 @@ const I18N: Record<Lang, Record<string, string>> = {
     errors: "错误",
     warnings: "警告",
     info: "提示",
-    score: "论证分",
+    score: "论证信号",
     all: "全部",
     structure: "结构",
     prose: "论证",
@@ -320,7 +322,7 @@ const I18N: Record<Lang, Record<string, string>> = {
     errors: "errors",
     warnings: "warnings",
     info: "info",
-    score: "score",
+    score: "argument signals",
     all: "All",
     structure: "Structure",
     prose: "Prose",
@@ -638,7 +640,7 @@ function renderTreeNode(n: LogicNode): string {
 
 function renderMasthead() {
   const c = countBySeverity(state.result.findings);
-  const score = state.result.prose?.score;
+  const signals = checksFor(state.result).argument_signals;
   el("document-title").textContent = state.ir.document.title || "Untitled";
   el("node-count").textContent = String(state.result.nodes.length);
   el("file-name").textContent = state.fileName;
@@ -656,10 +658,15 @@ function renderMasthead() {
     `<button class="stat-pill is-error" data-jump-sev="error" type="button"><strong>${c.error}</strong><span>${esc(t("errors"))}</span></button>` +
     `<button class="stat-pill is-warning" data-jump-sev="warning" type="button"><strong>${c.warning}</strong><span>${esc(t("warnings"))}</span></button>` +
     `<button class="stat-pill is-info" data-jump-sev="info" type="button"><strong>${c.info}</strong><span>${esc(t("info"))}</span></button>` +
-    (score !== undefined
-      ? `<span class="stat-pill is-score"><strong>${score}</strong><span>/ 100 ${esc(t("score"))}</span></span>`
-      : "");
+    (signals
+      ? `<span class="stat-pill"><strong>${signals.claims}</strong><span>${esc(t("claims"))}</span></span>` +
+        `<span class="stat-pill"><strong>${signals.evidence}</strong><span>${esc(t("evidences"))}</span></span>`
+      : `<small>${esc(t("score"))} UNKNOWN</small>`);
 
+  const status = checksFor(state.result).structure;
+  el("checks").textContent = state.lang === "zh"
+    ? `结构检查 ${status} · 证据一致性与语义审查未验证`
+    : `Structure ${status} · Evidence consistency and semantic review not evaluated`;
   const hintEl = el("sample-hint");
   if (state.activeExampleId && state.tab !== "guide") {
     hintEl.innerHTML =
@@ -828,7 +835,7 @@ function renderSentenceSpans(
       const tag = showTags
         ? `<em class=sent-tag>${esc(roleShortLabel(s.role))}</em>`
         : "";
-      return `<span class="sent-role sr-${s.role}${cls}" ${attr}="${s.role}" title="${esc(roleFullLabel(s.role))}">${tag}${esc(s.text)}</span>`;
+      return `<span class="sent-role sr-${s.role}${cls}" ${attr}="${s.role}" title="${esc(roleFullLabel(s.role))} · ${esc(s.source)} · ${esc(s.reason)}">${tag}${esc(s.text)}</span>`;
     })
     .join(" ");
 }
@@ -917,7 +924,7 @@ function argumentView(): string {
     `</div>` +
     `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">` +
     modeSwitch +
-    `<span class=muted-label>${esc(profLabel)} · ${prose.score}/100</span>` +
+    `<span class=muted-label>${esc(profLabel)}</span>` +
     `</div>` +
     `</div>`;
 
@@ -1314,6 +1321,11 @@ function renderDeepAuditColumn(
   return parts.join("") || `<div class=empty-note>${esc(t("noFindings"))}</div>`;
 }
 
+function editorSource() {
+  const text = el<HTMLTextAreaElement>("source-editor").value;
+  return text === state.rawSource.replace(/\r\n?/g, "\n") ? state.rawSource : text;
+}
+
 function renderDeepAuditView(modeSwitchHtml: string): string {
   const a = state.deepAudit;
   const stats = computeDeepLogicStats(a);
@@ -1351,7 +1363,7 @@ function renderDeepAuditView(modeSwitchHtml: string): string {
   const legendHtml =
     `<div class=color-legend>` +
     `<div class=color-legend-items>` +
-    DISCOURSE_ORDER.map((role) => {
+    DISCOURSE_ORDER.filter(role => role !== "unknown").map((role) => {
       const exCnt = stats.exemplar_distribution?.counts[role];
       const tgCnt = stats.target_distribution.counts[role];
       const countText = exCnt !== undefined ? `${exCnt}/${tgCnt}` : `${tgCnt}`;
@@ -1463,6 +1475,7 @@ function renderDeepAuditView(modeSwitchHtml: string): string {
     `</div>` +
     `<div class=deep-banner>` +
     `<div class=deep-banner-meta><span>${esc(a.generated_by || "MCP / Skill Deep Semantic Audit")}</span><span>${esc(t("deepOfflineNote"))}</span></div>` +
+    `<strong>${a.mode === "adapt" ? "范本与目标 / Adapt" : "主编辑器 / Editor"} · ${sourceStatus(a, a.mode === "adapt" ? state.adaptTarget : editorSource(), state.adaptExemplar)}</strong><br>` +
     `${esc(a.summary)}` +
     `</div>` +
     `<div class=adapt-score-strip>` +
@@ -1634,7 +1647,7 @@ function adaptView(): string {
     conditionsHtml +
     inputsDrawer +
     `<div class=adapt-score-strip>` +
-    `<div class=adapt-big-score>${r.alignment_score}<small> / 100 · ${esc(t("adaptScoreLabel"))}</small></div>` +
+    `<div class=adapt-big-score>${r.alignment_score ?? "N/A"}<small>${r.alignment_score === null ? "" : " / 100"} · ${esc(t("adaptScoreLabel"))}</small></div>` +
     `<div class=adapt-telemetry>` +
     `<span>${esc(t("adaptMatched"))} <strong>${r.coverage.matched}</strong></span>` +
     `<span>${esc(t("adaptPartial"))} <strong>${r.coverage.partial}</strong></span>` +
@@ -1823,6 +1836,7 @@ function tryLoadDeepAudit(raw: string, sourceLabel: string): boolean {
       toast(`${t("deepToastInvalid")}: ${res.errors[0] ?? ""}`);
       return true;
     }
+    syncAdaptInputs();
     state.deepAudit = res.audit;
     state.deepAuditSource = sourceLabel;
     state.deepFocusRole = null;
@@ -1985,6 +1999,9 @@ el("editor-clear").addEventListener("click", () => {
   editor.value = "";
   editor.focus();
 });
+el<HTMLTextAreaElement>("source-editor").addEventListener("input", () => {
+  if (state.adaptMode === "deep" && state.tab === "adapt") renderView();
+});
 el<HTMLTextAreaElement>("source-editor").addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
     e.preventDefault();
@@ -2030,7 +2047,7 @@ el("export-ir").addEventListener("click", () => {
   );
   toast(t("toastIr"));
 });
-function runAdaptCompare() {
+function syncAdaptInputs() {
   const exEl = document.getElementById(
     "adapt-exemplar-input",
   ) as HTMLTextAreaElement | null;
@@ -2040,9 +2057,12 @@ function runAdaptCompare() {
   const secEl = document.getElementById(
     "adapt-section-filter",
   ) as HTMLInputElement | null;
-  if (exEl) state.adaptExemplar = exEl.value;
-  if (tgEl) state.adaptTarget = tgEl.value;
+  if (exEl && exEl.value !== state.adaptExemplar.replace(/\r\n?/g, "\n")) state.adaptExemplar = exEl.value;
+  if (tgEl && tgEl.value !== state.adaptTarget.replace(/\r\n?/g, "\n")) state.adaptTarget = tgEl.value;
   if (secEl) state.adaptSectionFilter = secEl.value.trim();
+}
+function runAdaptCompare() {
+  syncAdaptInputs();
   state.adaptReport = compareToBlueprint(
     state.adaptExemplar,
     state.adaptTarget,
@@ -2209,7 +2229,7 @@ document.addEventListener("click", async (e) => {
   if (actionBtn?.dataset.action === "export-deep-html") {
     download(
       "deep-logic-report.html",
-      createDeepAuditReportHtml(state.deepAudit),
+      createDeepAuditReportHtml(state.deepAudit, state.deepAudit.mode === "adapt" ? state.adaptTarget : editorSource(), state.adaptExemplar),
       "text/html;charset=utf-8",
     );
     toast(t("deepHtmlExported"));
@@ -2222,6 +2242,7 @@ document.addEventListener("click", async (e) => {
   }
   const adaptModeBtn = target.closest<HTMLElement>("[data-adapt-mode]");
   if (adaptModeBtn?.dataset.adaptMode) {
+    syncAdaptInputs();
     state.adaptMode = adaptModeBtn.dataset.adaptMode as "local" | "deep";
     renderView();
     return;

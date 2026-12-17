@@ -222,7 +222,7 @@ describe("macro IR analysis", () => {
 
     const jsonReport = createUnifiedReport(ir, result, "demo.json");
     expect(jsonReport.tool).toBe("manuscript-ir-linter");
-    expect(jsonReport.schema_version).toBe("0.2.0");
+    expect(jsonReport.schema_version).toBe("0.3.0");
     expect(jsonReport.summary.structure_findings).toBeGreaterThan(0);
     expect(jsonReport.summary.prose_findings).toBeGreaterThan(0);
   });

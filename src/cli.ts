@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from "node:fs/promises";
+import { version } from "../package.json";
+import { sourceStatus } from "./binding";
+import { checksFor } from "./engine";
 import process from "node:process";
 import {
   analyzeInput,
@@ -28,7 +31,7 @@ import {
 } from "./index";
 import { startMcpServer } from "./mcp";
 
-const USAGE = `manuscript-ir-linter CLI (v0.5.1)
+const USAGE = `manuscript-ir-linter CLI (v${version})
 
 Unified offline logic & structure linter + exemplar blueprint adapter + deep semantic MCP/CLI protocol.
 
@@ -37,7 +40,7 @@ Usage:
   manuscript-ir-linter blueprint [options] <exemplar-file>
   manuscript-ir-linter adapt [options] <exemplar-file> <target-file>
   manuscript-ir-linter deep-packet [options] <target-file> [exemplar-file]
-  manuscript-ir-linter validate-deep [--html <out.html>] <deep-audit.json>
+  manuscript-ir-linter validate-deep [--html <out.html>] <deep-audit.json> [target-file] [exemplar-file]
   manuscript-ir-linter mcp
   manuscript-ir-linter rules [--json | --format markdown] [--layer structure|prose|all]
 
@@ -67,6 +70,7 @@ Options:
   --html <path>                   Write standalone offline HTML audit report
   --impact <id>                   Compute downstream change impact for a node or concept id
   --fail-on <error|warning|none>  Exit with code 1 when findings reach level (default: none)
+  --version, -V                   Print package version
   --help, -h                      Show this help
 
 With no file argument, reads stdin when stdin is piped. Never mutates input files.`;
@@ -371,7 +375,7 @@ function formatAdaptation(
   const tg = report.target.telemetry;
   if (format === "markdown") {
     const lines = [
-      `## Logic Adaptation Report (${report.alignment_score}/100)`,
+      `## Logic Adaptation Report (${report.alignment_score === null ? "N/A" : report.alignment_score + "/100"})`,
       "",
       `- **Exemplar**: ${report.exemplar.title} (${ex.subsections} subsections · ${ex.code_blocks} code · ${ex.output_blocks} outputs · ${ex.figures} figures · ${ex.cross_refs} refs)`,
       `- **Target**: ${report.target.title} (${tg.subsections} subsections · ${tg.code_blocks} code · ${tg.output_blocks} outputs · ${tg.figures} figures · ${tg.cross_refs} refs)`,
@@ -392,7 +396,7 @@ function formatAdaptation(
     return lines.join("\n");
   }
   const lines = [
-    `Logic Adaptation · Alignment Score: ${report.alignment_score}/100`,
+    `Logic Adaptation · Alignment Score: ${report.alignment_score === null ? "N/A" : report.alignment_score + "/100"}`,
     `Exemplar: ${report.exemplar.title} (code=${ex.code_blocks}, outputs=${ex.output_blocks}, figures=${ex.figures}, refs=${ex.cross_refs})`,
     `Target:   ${report.target.title} (code=${tg.code_blocks}, outputs=${tg.output_blocks}, figures=${tg.figures}, refs=${tg.cross_refs})`,
     `Moves:    ${report.coverage.matched} matched · ${report.coverage.partial} partial · ${report.coverage.missing} missing${report.coverage.not_applicable ? ` · ${report.coverage.not_applicable} N/A` : ""}${report.order_inversions.length ? ` · ${report.order_inversions.length} order inversion(s)` : ""}`,
@@ -451,8 +455,9 @@ function formatMarkdown(
     "",
     `- **Input**: ${inputKind.toUpperCase()} · **Profile**: \`${profile}\``,
     `- **Counts**: ${result.nodes.length} nodes · ${result.concepts.length} concepts · **${sev.error} errors** · **${sev.warning} warnings** · ${sev.info} info`,
-    `- **Layers**: Structure=${layers.structure} · Prose=${layers.prose}${result.prose ? ` · Prose Score=${result.prose.score}/100` : ""}`,
+    `- **Layers**: Structure=${layers.structure} · Prose=${layers.prose}${result.prose ? ` · Claim signals=${result.prose.metrics.claims} · Evidence signals=${result.prose.metrics.evidence}` : " · Argument signals: UNKNOWN"}`,
   ];
+  lines.push(`Structure checks: ${checksFor(result).structure} · Evidence consistency: UNKNOWN · Semantic review: UNKNOWN`);
   if (summaryOnly) return lines.join("\n");
   if (filtered.length === 0) {
     lines.push("", "_No findings matched the current filters._");
@@ -483,9 +488,9 @@ function formatHuman(
   const sev = countBySeverity(result.findings);
   const layer = countByLayer(result.findings);
   const lines: string[] = [
-    `manuscript-ir-linter v0.3.0 · ${source} (${inputKind.toUpperCase()} · profile=${profile})`,
+    `manuscript-ir-linter v${version} · ${source} (${inputKind.toUpperCase()} · profile=${profile})`,
     `Nodes: ${result.nodes.length} · Concepts: ${result.concepts.length} · Errors: ${sev.error} · Warnings: ${sev.warning} · Info: ${sev.info}`,
-    `Layers: Structure=${layer.structure} · Prose=${layer.prose}${result.prose ? ` · Prose Score=${result.prose.score}/100` : ""}`,
+    `Layers: Structure=${layer.structure} · Prose=${layer.prose}${result.prose ? ` · Claim signals=${result.prose.metrics.claims} · Evidence signals=${result.prose.metrics.evidence}` : " · Argument signals: UNKNOWN"}`,
   ];
   if (result.prose) {
     const m = result.prose.metrics;
@@ -493,6 +498,7 @@ function formatHuman(
       `Argument: ${m.paragraphs} paragraphs · ${m.claims} claims · ${m.evidence} evidence · ${m.bridges} bridges · ${m.cited} cited`,
     );
   }
+  lines.push(`Structure checks: ${checksFor(result).structure} · Evidence consistency: UNKNOWN · Semantic review: UNKNOWN`);
   if (summaryOnly) return lines.join("\n");
   if (filtered.length === 0) {
     lines.push("", "No findings detected. Human review is still recommended.");
@@ -518,6 +524,7 @@ function formatHuman(
 }
 
 async function main() {
+  if (["--version", "-V"].includes(process.argv[2])) { console.log(version); return; }
   const options = parseArgs(process.argv.slice(2));
 
   if (options.command === "mcp") {
@@ -582,6 +589,9 @@ async function main() {
 
   if (options.command === "validate-deep") {
     const src = await readSource(options.positional[0]);
+    if (options.positional.length > 3) throw new Error("Expected audit, target and optional exemplar");
+    const target = options.positional[1] ? (await readSource(options.positional[1])).text : undefined;
+    const exemplar = options.positional[2] ? (await readSource(options.positional[2])).text : undefined;
     const res = validateDeepLogicAudit(src.text);
     if (!res.valid || !res.audit || !res.stats) {
       process.stderr.write(
@@ -593,7 +603,7 @@ async function main() {
     if (options.htmlOut) {
       await writeFile(
         options.htmlOut,
-        createDeepAuditReportHtml(res.audit),
+        createDeepAuditReportHtml(res.audit, target, exemplar),
         "utf8",
       );
       process.stderr.write(
@@ -601,7 +611,7 @@ async function main() {
       );
     }
     process.stdout.write(
-      `${JSON.stringify({ valid: true, mode: res.audit.mode, overall_logic_score: res.audit.overall_logic_score, stats: res.stats }, null, 2)}\n`,
+      `${JSON.stringify({ valid: true, source_status: sourceStatus(res.audit, target, exemplar), mode: res.audit.mode, overall_logic_score: res.audit.overall_logic_score, stats: res.stats }, null, 2)}\n`,
     );
     return;
   }

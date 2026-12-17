@@ -687,313 +687,19 @@ function analyzeNodeBlocks(inputs, profile = "balanced") {
   return finalizeProseAnalysis(blocks, fullText, profile);
 }
 
-// src/discourse.ts
-var DISCOURSE_ORDER = [
-  "motivation",
-  "mechanism",
-  "procedure",
-  "evidence",
-  "interpretation",
-  "comparison",
-  "caveat"
-];
-var DISCOURSE_SPECS = {
-  motivation: {
-    role: "motivation",
-    labelZh: "动机与目标",
-    labelEn: "Motivation & Goal",
-    shortZh: "动机",
-    shortEn: "Goal",
-    descZh: "提出背景问题、痛点挑战或本节要完成的目标",
-    descEn: "Poses the problem, motivation, challenge, or section objective"
-  },
-  mechanism: {
-    role: "mechanism",
-    labelZh: "定义与机制",
-    labelEn: "Definition & Mechanism",
-    shortZh: "机制",
-    shortEn: "Mech",
-    descZh: "界定核心概念、分类体系、架构或原理公式",
-    descEn: "Defines concepts, taxonomies, architectures, or formal mechanisms"
-  },
-  procedure: {
-    role: "procedure",
-    labelZh: "步骤与操作",
-    labelEn: "Procedure & Code",
-    shortZh: "步骤",
-    shortEn: "Step",
-    descZh: "给出可执行命令、配置步骤、API 调用或操作流程",
-    descEn: "Provides executable commands, setup steps, code calls, or derivations"
-  },
-  evidence: {
-    role: "evidence",
-    labelZh: "例证与实测",
-    labelEn: "Example & Evidence",
-    shortZh: "例证",
-    shortEn: "Ex",
-    descZh: "具体数值示例、真实输出、实验数据、案例或图示",
-    descEn: "Concrete worked examples, real outputs, measurements, or figures"
-  },
-  interpretation: {
-    role: "interpretation",
-    labelZh: "解读与推演",
-    labelEn: "Interpretation & Bridge",
-    shortZh: "解读",
-    shortEn: "Why",
-    descZh: "解释字段/数值含义、推理机制或承上启下的逻辑桥接",
-    descEn: "Explains what fields/results mean, causal links, or transitions"
-  },
-  comparison: {
-    role: "comparison",
-    labelZh: "对比与权衡",
-    labelEn: "Comparison & Trade-off",
-    shortZh: "对比",
-    shortEn: "Cmp",
-    descZh: "对比不同方法、模式、基线或参数梯度带来的权衡",
-    descEn: "Contrasts methods, modes, baselines, or parameter trade-offs"
-  },
-  caveat: {
-    role: "caveat",
-    labelZh: "边界与局限",
-    labelEn: "Caveat & Boundary",
-    shortZh: "边界",
-    shortEn: "Limit",
-    descZh: "显式说明适用前提、失效场景与防误读提醒",
-    descEn: "Explicitly bounds scope, failure modes, and non-claims"
-  }
-};
-var SENTENCE_RULES = [
-  {
-    role: "motivation",
-    weight: 5,
-    re: /^(?:本节|本章|下文|本小节|In this section|This chapter|In this chapter)\s*.*(?:为例|演示|介绍|围绕|聚焦|展开|说明|overview|walk through|focuses on|demonstrate)/i
-  },
-  {
-    role: "caveat",
-    weight: 4.4,
-    re: /(?:并不能代替|不能代替|不能据此判断|不能只凭|不能仅凭|不可将.*视为|应以实际运行结果为准|不等于无条件|并不意味着|并不保证|无法证明|并非替代|仅支持|仅反映|需要另行管理|不要据此|局限在于|不适用于|cannot replace|not proof|does not guarantee|does not prove|only supports|must not be read as|limitation|caveat)/i
-  },
-  {
-    role: "caveat",
-    weight: 2.6,
-    re: /(?:需要注意的是|需要强调的是|需要指出的是|然而|不过|但是|局限|前提是|易受.*影响|容易.*失效|存在.*风险|风险在于|误报风险|退化|过强.*可能损害|however,|whereas|note that|provided that|fails when)/i
-  },
-  {
-    role: "evidence",
-    weight: 3.9,
-    re: /(?:以下是一次|以下展示|输出示例|摘要示例|终端输出|返回如下|结果如下|如下图所示|如表所示|以配套的.*(?:预设回放|样例|案例|数据)为例|在一个.*简化示例中|假设模型续写|假设攻击者|例如[，,]|比如[，,]|如\s*\[ref:fig:|图示|预设回放为例|for example|in a \d+-token|suppose a model|worked example|benchmark shows|in our \d+-prompt)/i
-  },
-  {
-    role: "evidence",
-    weight: 2.5,
-    re: /(?:\d+(?:\.\d+)?\s*(?:%|比特|次|个有效|词元|港元|请求|样本)|z\s*=\s*\d|score_value|z_score|p\s*[≈=]\s*\d|0\.\d+[、,]\s*0\.\d+)/i
-  },
-  {
-    role: "comparison",
-    weight: 3.6,
-    re: /(?:相比之下|与.*相比|与.*不同|两种模式|两种功能|两种调用方式|分别对比|比较.*变化|依次将.*设为|固定.*比较|权衡|相互制约|对照|基线回答.*缓解后|whereas|in contrast|compared with|trade-off|baseline vs)/i
-  },
-  {
-    role: "comparison",
-    weight: 2.3,
-    re: /(?:前者.*后者|一方面.*另一方面|区分.*与|优于|高于.*阈值|低于.*阈值|不同.*方法|on the other hand|outperforms|versus)/i
-  },
-  {
-    role: "procedure",
-    weight: 4.5,
-    re: /(?:运行以下命令|执行以下命令|输入「[^」]+」|选择.*并将.*设为|点击.*按钮|启动.*界面|使用\s*--[a-z]+|在\s*[\w.-]+\.jsonl\s*上确定阈值|克隆|安装依赖|激活环境|保存为|填写到|输入.*并发送|在参数区|从命令行|在\s*Python\s*中|调用.*接口|可通过.*指定|运行.*命令|配置文件|启动.*服务|run the following|install|click|select|set .* to|invoke|pass --)/i
-  },
-  {
-    role: "procedure",
-    weight: 2.2,
-    re: /(?:首先|随后|接着|最后|第一步|第二步|先.*再.*最后|完成后|安装完成后|获得.*后|配置就绪后|执行.*后|需要\s*Python\s*3\.|first,|next,|then,|finally,|after installing)/i
-  },
-  {
-    role: "interpretation",
-    weight: 4.1,
-    re: /(?:其中(?:\s|[，,])|字段.*(?:表示|记录|对应)|(?:score|risk|z_score|p_value)\s*为|表示.*的|对应\s*\[ref:eq:|对应前文|被修正为|与上下文.*一致|说明.*|这说明|可以看出|由此可以|表明|这意味着|这揭示了|由此可见|因此[，,]|正因如此|从而|据此|换言之|也就是说|之所以|其原因在于|where |this means|this indicates|therefore|consequently|thus,|corresponds to)/i
-  },
-  {
-    role: "interpretation",
-    weight: 2.2,
-    re: /(?:有助于判断|使读者能够|便于.*查看|反映了|归因于|体现了|解释了|该分数|得分.*反映|预设回放展示|helps verify|explains why|reveals that)/i
-  },
-  {
-    role: "motivation",
-    weight: 3.5,
-    re: /(?:旨在|为了观察|为了缓解|为了系统理解|为了验证|面临.*困境|存在两个痛点|核心目标|需要结合.*才能|aims to|to address|to observe|motivates)/i
-  },
-  {
-    role: "motivation",
-    weight: 2.1,
-    re: /(?:问题|挑战|需求|痛点|滥用|困难|难以|至关重要|必然选择|motivation|challenge|problem|hard to)/i
-  },
-  {
-    role: "mechanism",
-    weight: 3.4,
-    re: /(?:划分为|分为.*类|涵盖|包括.*方法|工具包.*提供|核心思想|核心组成|工作流程分为|定义为|由.*组成|通过在.*嵌入|基于.*阶段|原理见|对应\s*\[ref:sec:|支持.*水印|支持.*擦除|consists of|is defined as|categorized into|supports .* methods|mechanism)/i
-  },
-  {
-    role: "mechanism",
-    weight: 1.9,
-    re: /(?:算法|模型|词表|密钥|分布|概率|重加权|统计量|架构|框架|接口|参数|detector|watermark|algorithm|distribution|framework)/i
-  }
-];
-function classifySentenceRole(sentence, prevRole) {
-  const text = sentence.trim();
-  if (!text)
-    return { text: "", role: "mechanism", score: 0 };
-  const scores = {
-    motivation: 0,
-    mechanism: 0,
-    procedure: 0,
-    evidence: 0,
-    interpretation: 0,
-    comparison: 0,
-    caveat: 0
-  };
-  for (const rule of SENTENCE_RULES) {
-    if (rule.re.test(text)) {
-      scores[rule.role] += rule.weight;
-    }
-  }
-  let bestRole = prevRole ?? "mechanism";
-  let bestScore = -1;
-  const tieOrder = [
-    "caveat",
-    "evidence",
-    "comparison",
-    "procedure",
-    "interpretation",
-    "motivation",
-    "mechanism"
-  ];
-  for (const role of tieOrder) {
-    if (scores[role] > bestScore && scores[role] > 0) {
-      bestScore = scores[role];
-      bestRole = role;
-    }
-  }
-  if (bestScore <= 0) {
-    const inheritable = prevRole && prevRole !== "caveat" && prevRole !== "motivation";
-    bestRole = inheritable ? prevRole : "mechanism";
-    bestScore = 0.5;
-  }
-  return { text, role: bestRole, score: Number(bestScore.toFixed(2)) };
-}
-function classifyParagraphSentences(text, kind, isOutputBlock = false) {
-  if (kind === "figure") {
-    return {
-      sentences: [{ text, role: "evidence", score: 5 }],
-      primaryRole: "evidence",
-      secondaryRole: null
-    };
-  }
-  if (kind === "code") {
-    const role = isOutputBlock ? "evidence" : "procedure";
-    return {
-      sentences: [{ text, role, score: 5 }],
-      primaryRole: role,
-      secondaryRole: null
-    };
-  }
-  const rawSentences = splitSentences(text);
-  const sentences = [];
-  let prev;
-  for (const s of rawSentences) {
-    const c = classifySentenceRole(s, prev);
-    if (c.text) {
-      sentences.push(c);
-      prev = c.role;
-    }
-  }
-  if (sentences.length === 0) {
-    return {
-      sentences: [{ text, role: "mechanism", score: 0.5 }],
-      primaryRole: "mechanism",
-      secondaryRole: null
-    };
-  }
-  const totals = new Map;
-  for (const s of sentences) {
-    const w = s.score * Math.max(1, Math.sqrt(s.text.length / 20));
-    totals.set(s.role, (totals.get(s.role) ?? 0) + w);
-  }
-  const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]);
-  const primaryRole = ranked[0][0];
-  const secondaryRole = ranked.length > 1 && ranked[1][1] >= ranked[0][1] * 0.45 ? ranked[1][0] : null;
-  return { sentences, primaryRole, secondaryRole };
-}
-function computeDiscourseDistribution(blocks) {
-  const counts = {
-    motivation: 0,
-    mechanism: 0,
-    procedure: 0,
-    evidence: 0,
-    interpretation: 0,
-    comparison: 0,
-    caveat: 0
-  };
-  let total = 0;
-  for (const b of blocks) {
-    for (const s of b.sentences) {
-      counts[s.role] += 1;
-      total += 1;
-    }
-  }
-  const ratios = {};
-  for (const role of DISCOURSE_ORDER) {
-    ratios[role] = total > 0 ? Number((counts[role] / total).toFixed(3)) : 0;
-  }
-  return { counts, ratios, total_units: total };
-}
-function computeLogicChainMetrics(blocks) {
-  let codeProcs = 0;
-  let codeBacked = 0;
-  let evidenceBlocks = 0;
-  let evidenceInterpreted = 0;
-  let caveatUnits = 0;
-  let comparisonUnits = 0;
-  let groundingUnits = 0;
-  let totalUnits = 0;
-  for (let i = 0;i < blocks.length; i += 1) {
-    const b = blocks[i];
-    for (const s of b.sentences) {
-      totalUnits += 1;
-      if (s.role === "caveat")
-        caveatUnits += 1;
-      if (s.role === "comparison")
-        comparisonUnits += 1;
-      if (s.role === "evidence" || s.role === "procedure")
-        groundingUnits += 1;
-    }
-    if (b.kind === "code" && b.primary_role === "procedure") {
-      codeProcs += 1;
-      const window2 = blocks.slice(i + 1, i + 3);
-      if (window2.some((w) => w.primary_role === "evidence" || w.primary_role === "interpretation" || w.sentences.some((s) => s.role === "evidence" || s.role === "interpretation"))) {
-        codeBacked += 1;
-      }
-    }
-    if (b.primary_role === "evidence") {
-      evidenceBlocks += 1;
-      const hasSameOrNextInterp = b.sentences.some((s) => s.role === "interpretation" || s.role === "caveat") || blocks.slice(i + 1, i + 3).some((w) => w.primary_role === "interpretation" || w.primary_role === "caveat" || w.sentences.some((s) => s.role === "interpretation" || s.role === "caveat"));
-      if (hasSameOrNextInterp)
-        evidenceInterpreted += 1;
-    }
-  }
-  return {
-    code_to_evidence_rate: codeProcs > 0 ? Number((codeBacked / codeProcs).toFixed(2)) : null,
-    evidence_to_interpretation_rate: evidenceBlocks > 0 ? Number((evidenceInterpreted / evidenceBlocks).toFixed(2)) : null,
-    caveat_units: caveatUnits,
-    comparison_units: comparisonUnits,
-    grounding_ratio: totalUnits > 0 ? Number((groundingUnits / totalUnits).toFixed(2)) : 0
-  };
-}
-
 // src/engine.ts
 var IR_VERSION = "0.2.0";
-var REPORT_SCHEMA_VERSION = "0.2.0";
+var REPORT_SCHEMA_VERSION = "0.3.0";
 var SUPPORTED_IR_VERSIONS = new Set(["0.1.0", "0.2.0"]);
+function checksFor(result) {
+  const findings = result.findings;
+  return {
+    structure: findings.some((f) => f.layer === "structure" && f.severity === "error") ? "FAIL" : result.nodes.length ? "PASS" : "UNKNOWN",
+    argument_signals: result.prose?.metrics ?? null,
+    evidence_consistency: "UNKNOWN",
+    semantic_review: "UNKNOWN"
+  };
+}
 var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var isText = (v) => typeof v === "string";
 var arr = (v) => Array.isArray(v) ? v : [];
@@ -1485,6 +1191,7 @@ function createUnifiedReport(ir, result, source) {
   const sev = countBySeverity(result.findings);
   const layer = countByLayer(result.findings);
   return {
+    checks: checksFor(result),
     tool: "manuscript-ir-linter",
     schema_version: REPORT_SCHEMA_VERSION,
     source,
@@ -1503,6 +1210,680 @@ function createUnifiedReport(ir, result, source) {
     },
     findings: result.findings,
     prose: result.prose
+  };
+}
+
+// node_modules/@noble/hashes/esm/utils.js
+/*! noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com) */
+function isBytes(a) {
+  return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
+}
+function abytes(b, ...lengths) {
+  if (!isBytes(b))
+    throw new Error("Uint8Array expected");
+  if (lengths.length > 0 && !lengths.includes(b.length))
+    throw new Error("Uint8Array expected of length " + lengths + ", got length=" + b.length);
+}
+function aexists(instance, checkFinished = true) {
+  if (instance.destroyed)
+    throw new Error("Hash instance has been destroyed");
+  if (checkFinished && instance.finished)
+    throw new Error("Hash#digest() has already been called");
+}
+function aoutput(out, instance) {
+  abytes(out);
+  const min = instance.outputLen;
+  if (out.length < min) {
+    throw new Error("digestInto() expects output buffer of length at least " + min);
+  }
+}
+function clean(...arrays) {
+  for (let i = 0;i < arrays.length; i++) {
+    arrays[i].fill(0);
+  }
+}
+function createView(arr2) {
+  return new DataView(arr2.buffer, arr2.byteOffset, arr2.byteLength);
+}
+function rotr(word, shift) {
+  return word << 32 - shift | word >>> shift;
+}
+var hasHexBuiltin = /* @__PURE__ */ (() => typeof Uint8Array.from([]).toHex === "function" && typeof Uint8Array.fromHex === "function")();
+var hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+function bytesToHex(bytes) {
+  abytes(bytes);
+  if (hasHexBuiltin)
+    return bytes.toHex();
+  let hex = "";
+  for (let i = 0;i < bytes.length; i++) {
+    hex += hexes[bytes[i]];
+  }
+  return hex;
+}
+function utf8ToBytes(str) {
+  if (typeof str !== "string")
+    throw new Error("string expected");
+  return new Uint8Array(new TextEncoder().encode(str));
+}
+function toBytes(data) {
+  if (typeof data === "string")
+    data = utf8ToBytes(data);
+  abytes(data);
+  return data;
+}
+class Hash {
+}
+function createHasher(hashCons) {
+  const hashC = (msg) => hashCons().update(toBytes(msg)).digest();
+  const tmp = hashCons();
+  hashC.outputLen = tmp.outputLen;
+  hashC.blockLen = tmp.blockLen;
+  hashC.create = () => hashCons();
+  return hashC;
+}
+
+// node_modules/@noble/hashes/esm/_md.js
+function setBigUint64(view, byteOffset, value, isLE) {
+  if (typeof view.setBigUint64 === "function")
+    return view.setBigUint64(byteOffset, value, isLE);
+  const _32n = BigInt(32);
+  const _u32_max = BigInt(4294967295);
+  const wh = Number(value >> _32n & _u32_max);
+  const wl = Number(value & _u32_max);
+  const h = isLE ? 4 : 0;
+  const l = isLE ? 0 : 4;
+  view.setUint32(byteOffset + h, wh, isLE);
+  view.setUint32(byteOffset + l, wl, isLE);
+}
+function Chi(a, b, c) {
+  return a & b ^ ~a & c;
+}
+function Maj(a, b, c) {
+  return a & b ^ a & c ^ b & c;
+}
+
+class HashMD extends Hash {
+  constructor(blockLen, outputLen, padOffset, isLE) {
+    super();
+    this.finished = false;
+    this.length = 0;
+    this.pos = 0;
+    this.destroyed = false;
+    this.blockLen = blockLen;
+    this.outputLen = outputLen;
+    this.padOffset = padOffset;
+    this.isLE = isLE;
+    this.buffer = new Uint8Array(blockLen);
+    this.view = createView(this.buffer);
+  }
+  update(data) {
+    aexists(this);
+    data = toBytes(data);
+    abytes(data);
+    const { view, buffer, blockLen } = this;
+    const len = data.length;
+    for (let pos = 0;pos < len; ) {
+      const take = Math.min(blockLen - this.pos, len - pos);
+      if (take === blockLen) {
+        const dataView = createView(data);
+        for (;blockLen <= len - pos; pos += blockLen)
+          this.process(dataView, pos);
+        continue;
+      }
+      buffer.set(data.subarray(pos, pos + take), this.pos);
+      this.pos += take;
+      pos += take;
+      if (this.pos === blockLen) {
+        this.process(view, 0);
+        this.pos = 0;
+      }
+    }
+    this.length += data.length;
+    this.roundClean();
+    return this;
+  }
+  digestInto(out) {
+    aexists(this);
+    aoutput(out, this);
+    this.finished = true;
+    const { buffer, view, blockLen, isLE } = this;
+    let { pos } = this;
+    buffer[pos++] = 128;
+    clean(this.buffer.subarray(pos));
+    if (this.padOffset > blockLen - pos) {
+      this.process(view, 0);
+      pos = 0;
+    }
+    for (let i = pos;i < blockLen; i++)
+      buffer[i] = 0;
+    setBigUint64(view, blockLen - 8, BigInt(this.length * 8), isLE);
+    this.process(view, 0);
+    const oview = createView(out);
+    const len = this.outputLen;
+    if (len % 4)
+      throw new Error("_sha2: outputLen should be aligned to 32bit");
+    const outLen = len / 4;
+    const state = this.get();
+    if (outLen > state.length)
+      throw new Error("_sha2: outputLen bigger than state");
+    for (let i = 0;i < outLen; i++)
+      oview.setUint32(4 * i, state[i], isLE);
+  }
+  digest() {
+    const { buffer, outputLen } = this;
+    this.digestInto(buffer);
+    const res = buffer.slice(0, outputLen);
+    this.destroy();
+    return res;
+  }
+  _cloneInto(to) {
+    to || (to = new this.constructor);
+    to.set(...this.get());
+    const { blockLen, buffer, length, finished, destroyed, pos } = this;
+    to.destroyed = destroyed;
+    to.finished = finished;
+    to.length = length;
+    to.pos = pos;
+    if (length % blockLen)
+      to.buffer.set(buffer);
+    return to;
+  }
+  clone() {
+    return this._cloneInto();
+  }
+}
+var SHA256_IV = /* @__PURE__ */ Uint32Array.from([
+  1779033703,
+  3144134277,
+  1013904242,
+  2773480762,
+  1359893119,
+  2600822924,
+  528734635,
+  1541459225
+]);
+
+// node_modules/@noble/hashes/esm/sha2.js
+var SHA256_K = /* @__PURE__ */ Uint32Array.from([
+  1116352408,
+  1899447441,
+  3049323471,
+  3921009573,
+  961987163,
+  1508970993,
+  2453635748,
+  2870763221,
+  3624381080,
+  310598401,
+  607225278,
+  1426881987,
+  1925078388,
+  2162078206,
+  2614888103,
+  3248222580,
+  3835390401,
+  4022224774,
+  264347078,
+  604807628,
+  770255983,
+  1249150122,
+  1555081692,
+  1996064986,
+  2554220882,
+  2821834349,
+  2952996808,
+  3210313671,
+  3336571891,
+  3584528711,
+  113926993,
+  338241895,
+  666307205,
+  773529912,
+  1294757372,
+  1396182291,
+  1695183700,
+  1986661051,
+  2177026350,
+  2456956037,
+  2730485921,
+  2820302411,
+  3259730800,
+  3345764771,
+  3516065817,
+  3600352804,
+  4094571909,
+  275423344,
+  430227734,
+  506948616,
+  659060556,
+  883997877,
+  958139571,
+  1322822218,
+  1537002063,
+  1747873779,
+  1955562222,
+  2024104815,
+  2227730452,
+  2361852424,
+  2428436474,
+  2756734187,
+  3204031479,
+  3329325298
+]);
+var SHA256_W = /* @__PURE__ */ new Uint32Array(64);
+
+class SHA256 extends HashMD {
+  constructor(outputLen = 32) {
+    super(64, outputLen, 8, false);
+    this.A = SHA256_IV[0] | 0;
+    this.B = SHA256_IV[1] | 0;
+    this.C = SHA256_IV[2] | 0;
+    this.D = SHA256_IV[3] | 0;
+    this.E = SHA256_IV[4] | 0;
+    this.F = SHA256_IV[5] | 0;
+    this.G = SHA256_IV[6] | 0;
+    this.H = SHA256_IV[7] | 0;
+  }
+  get() {
+    const { A, B, C, D, E, F, G, H } = this;
+    return [A, B, C, D, E, F, G, H];
+  }
+  set(A, B, C, D, E, F, G, H) {
+    this.A = A | 0;
+    this.B = B | 0;
+    this.C = C | 0;
+    this.D = D | 0;
+    this.E = E | 0;
+    this.F = F | 0;
+    this.G = G | 0;
+    this.H = H | 0;
+  }
+  process(view, offset) {
+    for (let i = 0;i < 16; i++, offset += 4)
+      SHA256_W[i] = view.getUint32(offset, false);
+    for (let i = 16;i < 64; i++) {
+      const W15 = SHA256_W[i - 15];
+      const W2 = SHA256_W[i - 2];
+      const s0 = rotr(W15, 7) ^ rotr(W15, 18) ^ W15 >>> 3;
+      const s1 = rotr(W2, 17) ^ rotr(W2, 19) ^ W2 >>> 10;
+      SHA256_W[i] = s1 + SHA256_W[i - 7] + s0 + SHA256_W[i - 16] | 0;
+    }
+    let { A, B, C, D, E, F, G, H } = this;
+    for (let i = 0;i < 64; i++) {
+      const sigma1 = rotr(E, 6) ^ rotr(E, 11) ^ rotr(E, 25);
+      const T1 = H + sigma1 + Chi(E, F, G) + SHA256_K[i] + SHA256_W[i] | 0;
+      const sigma0 = rotr(A, 2) ^ rotr(A, 13) ^ rotr(A, 22);
+      const T2 = sigma0 + Maj(A, B, C) | 0;
+      H = G;
+      G = F;
+      F = E;
+      E = D + T1 | 0;
+      D = C;
+      C = B;
+      B = A;
+      A = T1 + T2 | 0;
+    }
+    A = A + this.A | 0;
+    B = B + this.B | 0;
+    C = C + this.C | 0;
+    D = D + this.D | 0;
+    E = E + this.E | 0;
+    F = F + this.F | 0;
+    G = G + this.G | 0;
+    H = H + this.H | 0;
+    this.set(A, B, C, D, E, F, G, H);
+  }
+  roundClean() {
+    clean(SHA256_W);
+  }
+  destroy() {
+    this.set(0, 0, 0, 0, 0, 0, 0, 0);
+    clean(this.buffer);
+  }
+}
+var sha256 = /* @__PURE__ */ createHasher(() => new SHA256);
+
+// node_modules/@noble/hashes/esm/sha256.js
+var sha2562 = sha256;
+// src/binding.ts
+var digest = (text) => bytesToHex(sha2562(text));
+function isBinding(value) {
+  if (!value || typeof value !== "object")
+    return false;
+  const b = value;
+  const hash = (x) => typeof x === "string" && /^[a-f0-9]{64}$/.test(x);
+  return hash(b.source_sha256) && (b.exemplar_sha256 === undefined || hash(b.exemplar_sha256)) && typeof b.engine_version === "string" && !!b.engine_version.trim() && (b.section === undefined || typeof b.section === "string");
+}
+function sourceStatus(audit, target, exemplar) {
+  const b = audit.binding;
+  if (!b)
+    return "UNVERIFIED";
+  if (target !== undefined && digest(target) !== b.source_sha256)
+    return "STALE";
+  if (b.exemplar_sha256 && exemplar !== undefined && digest(exemplar) !== b.exemplar_sha256)
+    return "STALE";
+  if (target === undefined || audit.mode === "adapt" && !b.exemplar_sha256 || b.exemplar_sha256 && exemplar === undefined)
+    return "UNVERIFIED";
+  return "MATCH";
+}
+
+// src/discourse.ts
+var DISCOURSE_ORDER = [
+  "motivation",
+  "mechanism",
+  "procedure",
+  "evidence",
+  "interpretation",
+  "comparison",
+  "caveat",
+  "unknown"
+];
+var DISCOURSE_SPECS = {
+  unknown: {
+    role: "unknown",
+    labelZh: "未识别",
+    shortZh: "未知",
+    labelEn: "Unknown",
+    shortEn: "Unknown",
+    descZh: "未命中角色规则",
+    descEn: "No role rule matched"
+  },
+  motivation: {
+    role: "motivation",
+    labelZh: "动机与目标",
+    labelEn: "Motivation & Goal",
+    shortZh: "动机",
+    shortEn: "Goal",
+    descZh: "提出背景问题、痛点挑战或本节要完成的目标",
+    descEn: "Poses the problem, motivation, challenge, or section objective"
+  },
+  mechanism: {
+    role: "mechanism",
+    labelZh: "定义与机制",
+    labelEn: "Definition & Mechanism",
+    shortZh: "机制",
+    shortEn: "Mech",
+    descZh: "界定核心概念、分类体系、架构或原理公式",
+    descEn: "Defines concepts, taxonomies, architectures, or formal mechanisms"
+  },
+  procedure: {
+    role: "procedure",
+    labelZh: "步骤与操作",
+    labelEn: "Procedure & Code",
+    shortZh: "步骤",
+    shortEn: "Step",
+    descZh: "给出可执行命令、配置步骤、API 调用或操作流程",
+    descEn: "Provides executable commands, setup steps, code calls, or derivations"
+  },
+  evidence: {
+    role: "evidence",
+    labelZh: "例证与实测",
+    labelEn: "Example & Evidence",
+    shortZh: "例证",
+    shortEn: "Ex",
+    descZh: "具体数值示例、真实输出、实验数据、案例或图示",
+    descEn: "Concrete worked examples, real outputs, measurements, or figures"
+  },
+  interpretation: {
+    role: "interpretation",
+    labelZh: "解读与推演",
+    labelEn: "Interpretation & Bridge",
+    shortZh: "解读",
+    shortEn: "Why",
+    descZh: "解释字段/数值含义、推理机制或承上启下的逻辑桥接",
+    descEn: "Explains what fields/results mean, causal links, or transitions"
+  },
+  comparison: {
+    role: "comparison",
+    labelZh: "对比与权衡",
+    labelEn: "Comparison & Trade-off",
+    shortZh: "对比",
+    shortEn: "Cmp",
+    descZh: "对比不同方法、模式、基线或参数梯度带来的权衡",
+    descEn: "Contrasts methods, modes, baselines, or parameter trade-offs"
+  },
+  caveat: {
+    role: "caveat",
+    labelZh: "边界与局限",
+    labelEn: "Caveat & Boundary",
+    shortZh: "边界",
+    shortEn: "Limit",
+    descZh: "显式说明适用前提、失效场景与防误读提醒",
+    descEn: "Explicitly bounds scope, failure modes, and non-claims"
+  }
+};
+var SENTENCE_RULES = [
+  {
+    role: "motivation",
+    weight: 5,
+    re: /^(?:本节|本章|下文|本小节|In this section|This chapter|In this chapter)\s*.*(?:为例|演示|介绍|围绕|聚焦|展开|说明|overview|walk through|focuses on|demonstrate)/i
+  },
+  {
+    role: "caveat",
+    weight: 4.4,
+    re: /(?:并不能代替|不能代替|不能据此判断|不能只凭|不能仅凭|不可将.*视为|应以实际运行结果为准|不等于无条件|并不意味着|并不保证|无法证明|并非替代|仅支持|仅反映|需要另行管理|不要据此|局限在于|不适用于|cannot replace|not proof|does not guarantee|does not prove|only supports|must not be read as|limitation|caveat)/i
+  },
+  {
+    role: "caveat",
+    weight: 2.6,
+    re: /(?:需要注意的是|需要强调的是|需要指出的是|然而|不过|但是|局限|前提是|易受.*影响|容易.*失效|存在.*风险|风险在于|误报风险|退化|过强.*可能损害|however,|whereas|note that|provided that|fails when)/i
+  },
+  {
+    role: "evidence",
+    weight: 3.9,
+    re: /(?:以下是一次|以下展示|输出示例|摘要示例|终端输出|返回如下|结果如下|如下图所示|如表所示|以配套的.*(?:预设回放|样例|案例|数据)为例|在一个.*简化示例中|假设模型续写|假设攻击者|例如[，,]|比如[，,]|如\s*\[ref:fig:|图示|预设回放为例|for example|in a \d+-token|suppose a model|worked example|benchmark shows|in our \d+-prompt)/i
+  },
+  {
+    role: "evidence",
+    weight: 2.5,
+    re: /(?:\d+(?:\.\d+)?\s*(?:%|比特|次|个有效|词元|港元|请求|样本)|z\s*=\s*\d|score_value|z_score|p\s*[≈=]\s*\d|0\.\d+[、,]\s*0\.\d+)/i
+  },
+  {
+    role: "comparison",
+    weight: 3.6,
+    re: /(?:相比之下|与.*相比|与.*不同|两种模式|两种功能|两种调用方式|分别对比|比较.*变化|依次将.*设为|固定.*比较|权衡|相互制约|对照|基线回答.*缓解后|whereas|in contrast|compared with|trade-off|baseline vs)/i
+  },
+  {
+    role: "comparison",
+    weight: 2.3,
+    re: /(?:前者.*后者|一方面.*另一方面|区分.*与|优于|高于.*阈值|低于.*阈值|不同.*方法|on the other hand|outperforms|versus)/i
+  },
+  {
+    role: "procedure",
+    weight: 4.5,
+    re: /(?:运行以下命令|执行以下命令|输入「[^」]+」|选择.*并将.*设为|点击.*按钮|启动.*界面|使用\s*--[a-z]+|在\s*[\w.-]+\.jsonl\s*上确定阈值|克隆|安装依赖|激活环境|保存为|填写到|输入.*并发送|在参数区|从命令行|在\s*Python\s*中|调用.*接口|可通过.*指定|运行.*命令|配置文件|启动.*服务|run the following|install|click|select|set .* to|invoke|pass --)/i
+  },
+  {
+    role: "procedure",
+    weight: 2.2,
+    re: /(?:首先|随后|接着|最后|第一步|第二步|先.*再.*最后|完成后|安装完成后|获得.*后|配置就绪后|执行.*后|需要\s*Python\s*3\.|first,|next,|then,|finally,|after installing)/i
+  },
+  {
+    role: "interpretation",
+    weight: 4.1,
+    re: /(?:其中(?:\s|[，,])|字段.*(?:表示|记录|对应)|(?:score|risk|z_score|p_value)\s*为|表示.*的|对应\s*\[ref:eq:|对应前文|被修正为|与上下文.*一致|说明.*|这说明|可以看出|由此可以|表明|这意味着|这揭示了|由此可见|因此[，,]|正因如此|从而|据此|换言之|也就是说|之所以|其原因在于|where |this means|this indicates|therefore|consequently|thus,|corresponds to)/i
+  },
+  {
+    role: "interpretation",
+    weight: 2.2,
+    re: /(?:有助于判断|使读者能够|便于.*查看|反映了|归因于|体现了|解释了|该分数|得分.*反映|预设回放展示|helps verify|explains why|reveals that)/i
+  },
+  {
+    role: "motivation",
+    weight: 3.5,
+    re: /(?:旨在|为了观察|为了缓解|为了系统理解|为了验证|面临.*困境|存在两个痛点|核心目标|需要结合.*才能|aims to|to address|to observe|motivates)/i
+  },
+  {
+    role: "motivation",
+    weight: 2.1,
+    re: /(?:问题|挑战|需求|痛点|滥用|困难|难以|至关重要|必然选择|motivation|challenge|problem|hard to)/i
+  },
+  {
+    role: "mechanism",
+    weight: 3.4,
+    re: /(?:划分为|分为.*类|涵盖|包括.*方法|工具包.*提供|核心思想|核心组成|工作流程分为|定义为|由.*组成|通过在.*嵌入|基于.*阶段|原理见|对应\s*\[ref:sec:|支持.*水印|支持.*擦除|consists of|is defined as|categorized into|supports .* methods|mechanism)/i
+  },
+  {
+    role: "mechanism",
+    weight: 1.9,
+    re: /(?:算法|模型|词表|密钥|分布|概率|重加权|统计量|架构|框架|接口|参数|detector|watermark|algorithm|distribution|framework)/i
+  }
+];
+function classifySentenceRole(sentence, prevRole) {
+  const text = sentence.trim();
+  const matches = new Map;
+  const scores = {
+    motivation: 0,
+    mechanism: 0,
+    procedure: 0,
+    evidence: 0,
+    interpretation: 0,
+    comparison: 0,
+    unknown: 0,
+    caveat: 0
+  };
+  for (const rule of SENTENCE_RULES) {
+    const hit = text.match(rule.re);
+    if (hit) {
+      if (!matches.has(rule.role))
+        matches.set(rule.role, hit[0]);
+      scores[rule.role] += rule.weight;
+    }
+  }
+  let bestRole = prevRole ?? "mechanism";
+  let bestScore = -1;
+  const tieOrder = [
+    "caveat",
+    "evidence",
+    "comparison",
+    "procedure",
+    "interpretation",
+    "motivation",
+    "mechanism"
+  ];
+  for (const role of tieOrder) {
+    if (scores[role] > bestScore && scores[role] > 0) {
+      bestScore = scores[role];
+      bestRole = role;
+    }
+  }
+  if (bestScore <= 0)
+    return { text, role: "unknown", score: 0, source: "rule", reason: "no match" };
+  return {
+    text,
+    role: bestRole,
+    score: Number(bestScore.toFixed(2)),
+    source: "rule",
+    reason: matches.get(bestRole)
+  };
+}
+function classifyParagraphSentences(text, kind, isOutputBlock = false) {
+  if (kind === "figure") {
+    return {
+      sentences: [{ text, role: "evidence", score: 5, source: "rule", reason: "figure" }],
+      primaryRole: "evidence",
+      secondaryRole: null
+    };
+  }
+  if (kind === "code") {
+    const role = isOutputBlock ? "evidence" : "procedure";
+    return {
+      sentences: [{ text, role, score: 5, source: "rule", reason: isOutputBlock ? "output" : "code" }],
+      primaryRole: role,
+      secondaryRole: null
+    };
+  }
+  const rawSentences = splitSentences(text);
+  const sentences = [];
+  let prev;
+  for (const s of rawSentences) {
+    const c = classifySentenceRole(s, prev);
+    if (c.text) {
+      sentences.push(c);
+      prev = c.role;
+    }
+  }
+  if (sentences.length === 0) {
+    return {
+      sentences: [{ text, role: "unknown", score: 0, source: "rule", reason: "no match" }],
+      primaryRole: "unknown",
+      secondaryRole: null
+    };
+  }
+  const totals = new Map;
+  for (const s of sentences) {
+    const w = s.score * Math.max(1, Math.sqrt(s.text.length / 20));
+    totals.set(s.role, (totals.get(s.role) ?? 0) + w);
+  }
+  const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+  const primaryRole = ranked[0][0];
+  const secondaryRole = ranked.length > 1 && ranked[1][1] >= ranked[0][1] * 0.45 ? ranked[1][0] : null;
+  return { sentences, primaryRole, secondaryRole };
+}
+function computeDiscourseDistribution(blocks) {
+  const counts = {
+    motivation: 0,
+    mechanism: 0,
+    procedure: 0,
+    evidence: 0,
+    interpretation: 0,
+    comparison: 0,
+    unknown: 0,
+    caveat: 0
+  };
+  let total = 0;
+  for (const b of blocks) {
+    for (const s of b.sentences) {
+      counts[s.role] += 1;
+      total += 1;
+    }
+  }
+  const ratios = {};
+  for (const role of DISCOURSE_ORDER) {
+    ratios[role] = total > 0 ? Number((counts[role] / total).toFixed(3)) : 0;
+  }
+  return { counts, ratios, total_units: total };
+}
+function computeLogicChainMetrics(blocks) {
+  let codeProcs = 0;
+  let codeBacked = 0;
+  let evidenceBlocks = 0;
+  let evidenceInterpreted = 0;
+  let caveatUnits = 0;
+  let comparisonUnits = 0;
+  let groundingUnits = 0;
+  let totalUnits = 0;
+  for (let i = 0;i < blocks.length; i += 1) {
+    const b = blocks[i];
+    for (const s of b.sentences) {
+      totalUnits += 1;
+      if (s.role === "caveat")
+        caveatUnits += 1;
+      if (s.role === "comparison")
+        comparisonUnits += 1;
+      if (s.role === "evidence" || s.role === "procedure")
+        groundingUnits += 1;
+    }
+    if (b.kind === "code" && b.primary_role === "procedure") {
+      codeProcs += 1;
+      const window2 = blocks.slice(i + 1, i + 3);
+      if (window2.some((w) => w.primary_role === "evidence" || w.primary_role === "interpretation" || w.sentences.some((s) => s.role === "evidence" || s.role === "interpretation"))) {
+        codeBacked += 1;
+      }
+    }
+    if (b.primary_role === "evidence") {
+      evidenceBlocks += 1;
+      const hasSameOrNextInterp = b.sentences.some((s) => s.role === "interpretation" || s.role === "caveat") || blocks.slice(i + 1, i + 3).some((w) => w.primary_role === "interpretation" || w.primary_role === "caveat" || w.sentences.some((s) => s.role === "interpretation" || s.role === "caveat"));
+      if (hasSameOrNextInterp)
+        evidenceInterpreted += 1;
+    }
+  }
+  return {
+    code_to_evidence_rate: codeProcs > 0 ? Number((codeBacked / codeProcs).toFixed(2)) : null,
+    evidence_to_interpretation_rate: evidenceBlocks > 0 ? Number((evidenceInterpreted / evidenceBlocks).toFixed(2)) : null,
+    caveat_units: caveatUnits,
+    comparison_units: comparisonUnits,
+    grounding_ratio: totalUnits > 0 ? Number((groundingUnits / totalUnits).toFixed(2)) : 0
   };
 }
 
@@ -2254,23 +2635,23 @@ function parseToIR(source, options = {}) {
   return { ir, sourceKind: "markdown", rawText: trimmed };
 }
 function isOutputCodeBlock(text) {
-  const clean = text.replace(/^```[\w-]*\n?|\n?```$/g, "").trim();
-  if (!clean)
+  const clean2 = text.replace(/^```[\w-]*\n?|\n?```$/g, "").trim();
+  if (!clean2)
     return false;
-  if (/^(?:git |python |pip |npm |bun |node |hallullm |marksec |marksec-toolkit |marksec-api |curl |cd |from |import |def |class )/m.test(clean) || /^\s*[a-zA-Z_]\w*\s*=\s*\w+\(/m.test(clean)) {
+  if (/^(?:git |python |pip |npm |bun |node |hallullm |marksec |marksec-toolkit |marksec-api |curl |cd |from |import |def |class )/m.test(clean2) || /^\s*[a-zA-Z_]\w*\s*=\s*\w+\(/m.test(clean2)) {
     return false;
   }
-  if (/"(?:algorithm_name|backend|hash_key)"/.test(clean))
+  if (/"(?:algorithm_name|backend|hash_key)"/.test(clean2))
     return false;
-  return /(?:^#\s+.*report|^\s*-\s*\*\*(?:risk|score)|^\s*(?:Detection result|Mitigation method|Baseline response|Watermarked:|Scrubbed:|Score:|Threshold decision)|\|\s*method\s*\|)/im.test(clean) || /"(?:z_score|is_watermarked|is_hallucinated|green_fraction|num_scored_tokens|score_kind)"/.test(clean);
+  return /(?:^#\s+.*report|^\s*-\s*\*\*(?:risk|score)|^\s*(?:Detection result|Mitigation method|Baseline response|Watermarked:|Scrubbed:|Score:|Threshold decision)|\|\s*method\s*\|)/im.test(clean2) || /"(?:z_score|is_watermarked|is_hallucinated|green_fraction|num_scored_tokens|score_kind)"/.test(clean2);
 }
 function isCliCodeBlock(text) {
-  const clean = text.replace(/^```[\w-]*\n?|\n?```$/g, "").trim();
-  return /(?:^\s*(?:git clone|pip install|python -m pip|python |hallullm |marksec |manuscript-ir-linter |bun |npm |node )|^\s*--[a-z]+)/m.test(clean);
+  const clean2 = text.replace(/^```[\w-]*\n?|\n?```$/g, "").trim();
+  return /(?:^\s*(?:git clone|pip install|python -m pip|python |hallullm |marksec |manuscript-ir-linter |bun |npm |node )|^\s*--[a-z]+)/m.test(clean2);
 }
 function isPythonCodeBlock(text) {
-  const clean = text.replace(/^```[\w-]*\n?|\n?```$/g, "").trim();
-  return /(?:^\s*(?:from |import |def |class )|\.detect\(|\.mitigate\(|\.generate_|\bDetector\(|\bMitigator\(|\bload_watermark\()/m.test(clean);
+  const clean2 = text.replace(/^```[\w-]*\n?|\n?```$/g, "").trim();
+  return /(?:^\s*(?:from |import |def |class )|\.detect\(|\.mitigate\(|\.generate_|\bDetector\(|\bMitigator\(|\bload_watermark\()/m.test(clean2);
 }
 function detectMovesForNode(rec, sectionTitle, indexInDoc) {
   const isSectionHeading = rec.node.kind !== "paragraph";
@@ -2503,7 +2884,7 @@ function extractLogicBlueprint(source, options = {}) {
   const discourse = computeDiscourseDistribution(annotatedBlocks);
   const chains = computeLogicChainMetrics(annotatedBlocks);
   return {
-    version: "0.2.0",
+    version: "0.3.0",
     title: ir.document.title,
     source_kind: sourceKind,
     telemetry: {
@@ -2809,15 +3190,16 @@ function compareToBlueprint(exemplarSource, targetSource, options = {}) {
   actions.sort((a, b) => pRank[a.priority] - pRank[b.priority]);
   const applicableMoves = Math.max(1, exemplar.moves.length - notApplicable);
   const moveScore = (matched + partial * 0.5) / applicableMoves * 75;
-  const codeParity = exemplar.telemetry.code_blocks > 0 ? Math.min(1, target.telemetry.code_blocks / exemplar.telemetry.code_blocks) * 15 : 15;
-  const refParity = exemplar.telemetry.cross_refs > 0 ? Math.min(1, target.telemetry.cross_refs / exemplar.telemetry.cross_refs) * 10 : 10;
+  const codeParity = exemplar.telemetry.code_blocks > 0 ? Math.min(1, target.telemetry.code_blocks / exemplar.telemetry.code_blocks) * 15 : 0;
+  const refParity = exemplar.telemetry.cross_refs > 0 ? Math.min(1, target.telemetry.cross_refs / exemplar.telemetry.cross_refs) * 10 : 0;
   const orderPenalty = Math.min(12, orderInversions.reduce((sum, inv) => sum + (inv.severity === "P0" ? 5 : inv.severity === "P1" ? 3 : 1), 0));
-  const alignmentScore = Math.max(0, Math.min(100, Math.round(moveScore + codeParity + refParity - orderPenalty)));
+  const applicableWeight = (exemplar.moves.length > notApplicable ? 75 : 0) + (exemplar.telemetry.code_blocks ? 15 : 0) + (exemplar.telemetry.cross_refs ? 10 : 0);
+  const alignmentScore = !applicableWeight ? null : Math.max(0, Math.min(100, Math.round((moveScore + codeParity + refParity) * 100 / applicableWeight - orderPenalty)));
   const p0p1Zh = actions.filter((a) => a.priority === "P0" || a.priority === "P1").map((a, i) => `${i + 1}. [${a.priority}] ${a.title_zh}：${a.detail_zh}`).join(`
 `);
   const optNoteZh = optionalMoves.length ? `
 - 以下范本模块已按条件标记为「不适用」，无需硬凑：${optionalMoves.map((m) => MOVE_SPECS[m].labelZh).join("、")}。` : "";
-  const aiPromptZh = `请参照范本「${exemplar.title}」的写作逻辑与结构骨架，修订我的目标文稿「${target.title}」（当前逻辑对齐度 ${alignmentScore}/100）。
+  const aiPromptZh = `请参照范本「${exemplar.title}」的写作逻辑与结构骨架，修订我的目标文稿「${target.title}」（当前逻辑对齐度 ${alignmentScore === null ? "N/A" : alignmentScore + "/100"}）。
 
 要求：
 - 严守目标文稿自身的真实工具包 API、技术事实与术语，不得编造不存在的命令或实验数字（未知之处留出清晰 TODO 占位并提示我补充）。${optNoteZh}
@@ -2829,7 +3211,7 @@ ${p0p1Zh || "（当前核心逻辑环节已基本对齐，请侧重润色衔接�
 `);
   const optNoteEn = optionalMoves.length ? `
 - The following exemplar modules are marked N/A for this chapter and should NOT be forced in: ${optionalMoves.map((m) => MOVE_SPECS[m].labelEn).join(", ")}.` : "";
-  const aiPromptEn = `Revise "${target.title}" by adapting the structural and pedagogical logic extracted from exemplar "${exemplar.title}" (current alignment: ${alignmentScore}/100).
+  const aiPromptEn = `Revise "${target.title}" by adapting the structural and pedagogical logic extracted from exemplar "${exemplar.title}" (current alignment: ${alignmentScore === null ? "N/A" : alignmentScore + "/100"}).
 
 Constraints:
 - Preserve all real domain facts, APIs, and terminology of the target draft; mark any unverified CLI flags or outputs as explicit TODOs rather than fabricating them.${optNoteEn}
@@ -2838,7 +3220,7 @@ ${p0p1En || "(Core moves are aligned; focus on transitions and cross-references.
 
 Exemplar logical flow: ${exemplar.move_sequence.filter((m) => !optionalSet.has(m) || targetByKind.has(m)).map((m) => MOVE_SPECS[m].labelEn).join(" -> ")}`;
   return {
-    version: "0.2.0",
+    version: "0.3.0",
     alignment_score: alignmentScore,
     exemplar,
     target,
@@ -2887,7 +3269,7 @@ function createAuditReport(ir, a, source) {
   const terms = a.concepts.map((x) => `<tr><td><b>${esc(x.term)}</b><small>${esc(x.id)}</small>` + (x.banned_aliases?.length ? `<div class=hint>Avoid: ${esc(x.banned_aliases.join(", "))}</div>` : "") + `</td><td>${esc(x.defined_at || "Undefined")}</td>` + `<td>${esc((a.conceptUses.get(x.id) ?? []).join(", ") || "—")}</td>` + `<td>${esc(x.depends_on?.join(", ") || "—")}</td></tr>`).join("") || "<tr><td colspan=4>No concepts.</td></tr>";
   const proseSection = a.prose ? `<section><h2>Prose Argument Summary (${esc(a.prose.profile)})</h2>
 <div class=stats>
-<div><b>${a.prose.score}/100</b><small>Score</small></div>
+<div><b>${a.prose.metrics.blocks}</b><small>Blocks</small></div>
 <div><b>${a.prose.metrics.paragraphs}</b><small>Paragraphs</small></div>
 <div><b>${a.prose.metrics.claims}</b><small>Claims</small></div>
 <div><b>${a.prose.metrics.evidence}</b><small>Evidence</small></div>
@@ -2898,6 +3280,7 @@ function createAuditReport(ir, a, source) {
 :root{--paper:#faf8f4;--ink:#1b1d24;--soft:#595e6a;--quiet:#8a8f9a;--rule:rgba(27,29,36,.12);--cobalt:#2d4fd6;--vermilion:#c23b2b;--ochre:#9a6b12;font:14.5px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:var(--ink);background:var(--paper)}*{box-sizing:border-box}body{margin:0;padding:clamp(24px,4vw,52px) clamp(18px,5vw,64px)}main{max-width:1040px;margin:auto}header{padding-bottom:18px;border-bottom:1px solid var(--rule);margin-bottom:24px}h1{font:500 clamp(1.5rem,2.6vw,2.1rem)/1.2 "Newsreader","Songti SC",Georgia,serif;margin:0 0 6px;letter-spacing:-.02em}header p,small{color:var(--soft);margin:0;font-size:12.5px}section{margin-bottom:32px}h2{font:500 1.05rem/1.3 "Newsreader","Songti SC",Georgia,serif;margin:0 0 12px;padding-bottom:6px;border-bottom:1px solid var(--rule)}.stats{display:flex;flex-wrap:wrap;gap:14px 32px;padding:12px 0;border-bottom:1px solid var(--rule)}.stats b{display:block;font:600 22px/1.1 "Newsreader",Georgia,serif;font-variant-numeric:tabular-nums}.stats small{font-size:11px;color:var(--quiet)}.error{color:var(--vermilion)}.warning{color:var(--ochre)}.info{color:var(--cobalt)}table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:10px 10px 10px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}th{font-size:11px;font-weight:500;color:var(--quiet)}code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}.tag{font:600 10.5px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.04em}.tag.error{color:var(--vermilion)}.tag.warning{color:var(--ochre)}.tag.info{color:var(--cobalt)}.layer{font-size:11.5px;color:var(--quiet)}.hint{margin-top:4px;font-size:12.5px;color:var(--soft)}.tree,.tree ul{list-style:none;margin:0;padding-left:16px}.tree{padding-left:0}.tree ul{border-left:1px solid var(--rule)}.node{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--rule)}.node small{display:block;color:var(--quiet);font-family:ui-monospace,monospace;font-size:11px}.node p{margin:3px 0 0;color:var(--soft);font-size:12.5px}.tags{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-content:flex-start}details{padding:10px 0}pre{max-height:520px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:11.5px/1.6 ui-monospace,monospace;background:rgba(27,29,36,.04);padding:14px;border-radius:4px}footer{margin-top:28px;padding-top:12px;border-top:1px solid var(--rule);color:var(--quiet);font-size:11.5px}</style>
 <body><main><header><h1>${esc(ir.document.title || "Manuscript audit")}</h1><p>Manuscript IR + Prose Logic Audit · ${esc(source)} · IR ${esc(ir.ir_version)} · Profile: ${esc(a.proseProfile)} · ${esc(new Date().toISOString())}</p></header>
 <section class=stats><div><b>${a.nodes.length}</b><small>Nodes</small></div><div><b>${a.concepts.length}</b><small>Concepts</small></div><div><b class=error>${counts.error}</b><small>Errors</small></div><div><b class=warning>${counts.warning}</b><small>Warnings</small></div><div><b class=info>${counts.info}</b><small>Info</small></div><div><b>${layers.structure} / ${layers.prose}</b><small>IR / Prose</small></div></section>
+<p>Structure: ${checksFor(a).structure} · Evidence consistency: UNKNOWN · Semantic review: UNKNOWN</p>
 ${proseSection}
 <section><h2>Findings</h2><table><thead><tr><th>Level</th><th>Layer</th><th>Rule</th><th>Node</th><th>Details</th></tr></thead><tbody>${issues}</tbody></table></section>
 <section><h2>Logic tree</h2><ul class=tree>${tree(ir.document)}</ul></section>
@@ -2917,7 +3300,7 @@ var SEMANTIC_GAP_LABELS = {
   exemplar_depth_gap: { zh: "范本深度断层", en: "Exemplar Depth Gap" },
   structural_disconnect: { zh: "段落衔接断裂", en: "Structural Disconnect" }
 };
-var VALID_ROLES = new Set(DISCOURSE_ORDER);
+var VALID_ROLES = new Set(DISCOURSE_ORDER.filter((r) => r !== "unknown"));
 var VALID_CATEGORIES = new Set(Object.keys(SEMANTIC_GAP_LABELS));
 var VALID_SEVERITIES = new Set(["error", "warning", "info"]);
 var VALID_ARC_STATUS = new Set(["aligned", "shallow", "missing"]);
@@ -2932,6 +3315,7 @@ function computeSemanticDistribution(units) {
     evidence: 0,
     interpretation: 0,
     comparison: 0,
+    unknown: 0,
     caveat: 0
   };
   for (const u of units) {
@@ -2988,6 +3372,8 @@ function validateDeepLogicAudit(input) {
   }
   const rec = obj;
   const errors = [];
+  if (rec.binding !== undefined && !isBinding(rec.binding))
+    errors.push("Invalid source binding");
   if (rec.kind !== "mil_deep_logic_audit") {
     errors.push(`Expected kind="mil_deep_logic_audit", got ${String(rec.kind)}.`);
   }
@@ -3027,7 +3413,7 @@ function validateDeepLogicAudit(input) {
       if (!text)
         errors.push(`discourse_units[${i}].text is required.`);
       if (!VALID_ROLES.has(role)) {
-        errors.push(`discourse_units[${i}].role "${role}" invalid. Must be one of: ${DISCOURSE_ORDER.join(", ")}.`);
+        errors.push(`discourse_units[${i}].role "${role}" invalid. Must be one of: ${[...VALID_ROLES].join(", ")}.`);
       }
       if (id && doc && text && VALID_ROLES.has(role)) {
         units.push({
@@ -3129,6 +3515,7 @@ function validateDeepLogicAudit(input) {
   const hasExemplar = units.some((u) => u.doc === "exemplar");
   const mode = rec.mode === "adapt" || hasExemplar || Boolean(arc?.length) ? "adapt" : "single";
   const audit = {
+    binding: rec.binding,
     schema_version: SEMANTIC_AUDIT_SCHEMA_VERSION,
     kind: "mil_deep_logic_audit",
     mode,
@@ -3156,7 +3543,7 @@ var escHtml = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({
   '"': "&quot;",
   "'": "&#39;"
 })[c]);
-function createDeepAuditReportHtml(audit) {
+function createDeepAuditReportHtml(audit, target, exemplar) {
   const stats = computeDeepLogicStats(audit);
   const roleColors = {
     motivation: "#2c55c9",
@@ -3165,6 +3552,7 @@ function createDeepAuditReportHtml(audit) {
     evidence: "#2f7d4c",
     interpretation: "#7a3b96",
     comparison: "#a56a16",
+    unknown: "#777",
     caveat: "#b9382c"
   };
   const gapsHtml = audit.semantic_gaps.map((g) => `<div class="gap gap-${g.severity}">` + `<div class="gap-head"><span class="badge">${escHtml(g.severity.toUpperCase())}</span><span class="cat">${escHtml(SEMANTIC_GAP_LABELS[g.category].zh)}</span><strong>${escHtml(g.title)}</strong>${g.location ? `<span class="loc">${escHtml(g.location)}</span>` : ""}</div>` + (g.quote ? `<blockquote>${escHtml(g.quote)}</blockquote>` : "") + `<p>${escHtml(g.explanation)}</p>` + `<p class="fix">→ ${escHtml(g.fix_suggestion)}</p>` + `</div>`).join("");
@@ -3219,6 +3607,7 @@ function createDeepAuditReportHtml(audit) {
 <body>
 <div class="wrap">
   <h1>${escHtml(audit.document_title)}${audit.exemplar_title ? ` ← ${escHtml(audit.exemplar_title)}` : ""}</h1>
+  <div class="meta">原文版本 / Source: <b>${sourceStatus(audit, target, exemplar)}</b> · SHA-256: ${escHtml(audit.binding?.source_sha256 ?? "—")}</div>
   <div class="meta">AI 深度逻辑评分：<strong>${audit.overall_logic_score}/100</strong> · 隐式角色：${stats.implicit_units} · 推理支持边：${stats.support_edges} · 语义缺口：${audit.semantic_gaps.length}${audit.generated_by ? ` · ${escHtml(audit.generated_by)}` : ""}</div>
   <div class="summary">${escHtml(audit.summary)}</div>
   <h2>深度语义漏洞（正则无法检出）</h2>
@@ -4915,7 +5304,7 @@ var I18N = {
     errors: "错误",
     warnings: "警告",
     info: "提示",
-    score: "论证分",
+    score: "论证信号",
     all: "全部",
     structure: "结构",
     prose: "论证",
@@ -5066,7 +5455,7 @@ var I18N = {
     errors: "errors",
     warnings: "warnings",
     info: "info",
-    score: "score",
+    score: "argument signals",
     all: "All",
     structure: "Structure",
     prose: "Prose",
@@ -5331,14 +5720,16 @@ function renderTreeNode(n) {
 }
 function renderMasthead() {
   const c = countBySeverity(state.result.findings);
-  const score = state.result.prose?.score;
+  const signals = checksFor(state.result).argument_signals;
   el("document-title").textContent = state.ir.document.title || "Untitled";
   el("node-count").textContent = String(state.result.nodes.length);
   el("file-name").textContent = state.fileName;
   el("finding-count").textContent = state.result.findings.length ? String(state.result.findings.length) : "";
   el("prose-badge").textContent = state.result.prose?.issues.length ? String(state.result.prose.issues.length) : "";
   el("concept-count").textContent = state.result.concepts.length ? String(state.result.concepts.length) : "";
-  el("summary").innerHTML = `<button class="stat-pill is-error" data-jump-sev="error" type="button"><strong>${c.error}</strong><span>${esc2(t("errors"))}</span></button>` + `<button class="stat-pill is-warning" data-jump-sev="warning" type="button"><strong>${c.warning}</strong><span>${esc2(t("warnings"))}</span></button>` + `<button class="stat-pill is-info" data-jump-sev="info" type="button"><strong>${c.info}</strong><span>${esc2(t("info"))}</span></button>` + (score !== undefined ? `<span class="stat-pill is-score"><strong>${score}</strong><span>/ 100 ${esc2(t("score"))}</span></span>` : "");
+  el("summary").innerHTML = `<button class="stat-pill is-error" data-jump-sev="error" type="button"><strong>${c.error}</strong><span>${esc2(t("errors"))}</span></button>` + `<button class="stat-pill is-warning" data-jump-sev="warning" type="button"><strong>${c.warning}</strong><span>${esc2(t("warnings"))}</span></button>` + `<button class="stat-pill is-info" data-jump-sev="info" type="button"><strong>${c.info}</strong><span>${esc2(t("info"))}</span></button>` + (signals ? `<span class="stat-pill"><strong>${signals.claims}</strong><span>${esc2(t("claims"))}</span></span>` + `<span class="stat-pill"><strong>${signals.evidence}</strong><span>${esc2(t("evidences"))}</span></span>` : `<small>${esc2(t("score"))} UNKNOWN</small>`);
+  const status = checksFor(state.result).structure;
+  el("checks").textContent = state.lang === "zh" ? `结构检查 ${status} · 证据一致性与语义审查未验证` : `Structure ${status} · Evidence consistency and semantic review not evaluated`;
   const hintEl = el("sample-hint");
   if (state.activeExampleId && state.tab !== "guide") {
     hintEl.innerHTML = `<span>${esc2(t("sampleHintPrefix"))}` + `<button class=inline-link data-action="open-editor" type="button">${esc2(t("sampleHintAction"))}</button>` + `${esc2(t("sampleHintOr"))}` + `<button class=inline-link data-action="open-guide" type="button">${esc2(t("sampleHintGuide"))}</button></span>`;
@@ -5405,7 +5796,7 @@ function renderSentenceSpans(sentences, focusRole, showTags, scope) {
   return sentences.map((s) => {
     const cls = focusRole ? s.role === focusRole ? " is-spotlit" : " is-dimmed" : "";
     const tag = showTags ? `<em class=sent-tag>${esc2(roleShortLabel(s.role))}</em>` : "";
-    return `<span class="sent-role sr-${s.role}${cls}" ${attr}="${s.role}" title="${esc2(roleFullLabel(s.role))}">${tag}${esc2(s.text)}</span>`;
+    return `<span class="sent-role sr-${s.role}${cls}" ${attr}="${s.role}" title="${esc2(roleFullLabel(s.role))} · ${esc2(s.source)} · ${esc2(s.reason)}">${tag}${esc2(s.text)}</span>`;
   }).join(" ");
 }
 function renderDiscourseDna(rows, focusRole, scope, chains) {
@@ -5445,7 +5836,7 @@ function argumentView() {
   const m = prose.metrics;
   const profLabel = PROFILE_OPTIONS.find((p) => p.id === prose.profile)?.[state.lang === "zh" ? "label" : "labelEn"] ?? prose.profile;
   const modeSwitch = `<div class=mode-switch>` + `<button data-proof-mode="errors" aria-pressed="${state.proofMode === "errors"}" type="button">${esc2(t("proofModeErrors"))}</button>` + `<button data-proof-mode="logic" aria-pressed="${state.proofMode === "logic"}" type="button">${esc2(t("proofModeLogic"))}</button>` + `</div>`;
-  const headerHtml = `<div class=arg-header>` + `<div class=arg-metrics>` + `<span><strong>${m.paragraphs}</strong>${esc2(t("paragraphs"))}</span>` + `<span><strong>${m.claims}</strong>${esc2(t("claims"))}</span>` + `<span><strong>${m.evidence}</strong>${esc2(t("evidences"))}</span>` + `<span><strong>${m.bridges}</strong>${esc2(t("bridges"))}</span>` + `<span><strong>${m.cited}</strong>${esc2(t("cited"))}</span>` + `</div>` + `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">` + modeSwitch + `<span class=muted-label>${esc2(profLabel)} · ${prose.score}/100</span>` + `</div>` + `</div>`;
+  const headerHtml = `<div class=arg-header>` + `<div class=arg-metrics>` + `<span><strong>${m.paragraphs}</strong>${esc2(t("paragraphs"))}</span>` + `<span><strong>${m.claims}</strong>${esc2(t("claims"))}</span>` + `<span><strong>${m.evidence}</strong>${esc2(t("evidences"))}</span>` + `<span><strong>${m.bridges}</strong>${esc2(t("bridges"))}</span>` + `<span><strong>${m.cited}</strong>${esc2(t("cited"))}</span>` + `</div>` + `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">` + modeSwitch + `<span class=muted-label>${esc2(profLabel)}</span>` + `</div>` + `</div>`;
   if (state.proofMode === "logic") {
     const classifiedBlocks = prose.blocks.map((block) => {
       const kind = block.kind === "code" ? "code" : "paragraph";
@@ -5599,6 +5990,11 @@ function renderDeepAuditColumn(audit, doc) {
   }
   return parts.join("") || `<div class=empty-note>${esc2(t("noFindings"))}</div>`;
 }
+function editorSource() {
+  const text = el("source-editor").value;
+  return text === state.rawSource.replace(/\r\n?/g, `
+`) ? state.rawSource : text;
+}
 function renderDeepAuditView(modeSwitchHtml) {
   const a = state.deepAudit;
   const stats = computeDeepLogicStats(a);
@@ -5621,7 +6017,7 @@ function renderDeepAuditView(modeSwitchHtml) {
     }).join("");
     return `<div class=dna-row>` + `<span class=dna-label>${esc2(row.label)}</span>` + `<div class=dna-track>${segs}</div>` + `<span class=dna-count>${row.dist.total_units}${esc2(t("units"))}</span>` + `</div>`;
   }).join("");
-  const legendHtml = `<div class=color-legend>` + `<div class=color-legend-items>` + DISCOURSE_ORDER.map((role) => {
+  const legendHtml = `<div class=color-legend>` + `<div class=color-legend-items>` + DISCOURSE_ORDER.filter((role) => role !== "unknown").map((role) => {
     const exCnt = stats.exemplar_distribution?.counts[role];
     const tgCnt = stats.target_distribution.counts[role];
     const countText = exCnt !== undefined ? `${exCnt}/${tgCnt}` : `${tgCnt}`;
@@ -5639,7 +6035,7 @@ function renderDeepAuditView(modeSwitchHtml) {
     return `<tr>` + `<td><strong>${esc2(row.stage)}</strong></td>` + `<td>${esc2(row.exemplar_pattern)}</td>` + `<td><span class="status-tag ${stCls}">${esc2(stLbl)}</span></td>` + `<td>${esc2(row.rewrite_instruction)}</td>` + `</tr>`;
   }).join("") + `</tbody></table>` : "";
   const rewritesHtml = a.paragraph_rewrites?.length ? `<h3 class=adapt-subhead>${esc2(t("deepRewritesTitle"))}</h3>` + a.paragraph_rewrites.map((rw) => `<div class=rewrite-card>` + `<div class=action-title>${esc2(rw.target_section)}</div>` + `<div class=action-detail>${esc2(rw.diagnosis)}</div>` + `<div class=rewrite-grid>` + (rw.draft_before ? `<div class=rewrite-box><span class=rewrite-box-kicker>${esc2(t("deepBefore"))}</span>${esc2(rw.draft_before)}</div>` : "") + `<div class="rewrite-box is-after"><span class=rewrite-box-kicker>${esc2(t("deepAfter"))}</span>${esc2(rw.suggested_after)}</div>` + `</div>` + (rw.factual_checks_needed?.length ? `<div class=rewrite-checks><strong>${esc2(t("deepFactsNeeded"))}：</strong>${rw.factual_checks_needed.map(esc2).join("；")}</div>` : "") + `</div>`).join("") : "";
-  return `<div class=adapt-toolbar style="padding-top:0">` + `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">` + modeSwitchHtml + `<button class="action-btn primary" data-action="load-deep-json" type="button">${esc2(t("importDeepJson"))}</button>` + `<button class=action-btn data-action="export-deep-html" type="button">${esc2(t("exportDeepHtml"))}</button>` + `</div>` + `<span class=muted-label style="font-size:11.5px">${esc2(state.deepAuditSource)}</span>` + `</div>` + `<div class=deep-banner>` + `<div class=deep-banner-meta><span>${esc2(a.generated_by || "MCP / Skill Deep Semantic Audit")}</span><span>${esc2(t("deepOfflineNote"))}</span></div>` + `${esc2(a.summary)}` + `</div>` + `<div class=adapt-score-strip>` + `<div class=adapt-big-score>${a.overall_logic_score}<small> / 100 · ${esc2(t("deepScoreLabel"))}</small></div>` + `<div class=adapt-telemetry>` + `<span>${esc2(t("deepGapsCount"))} <strong>${a.semantic_gaps.length}</strong></span>` + `<span>${esc2(t("deepImplicitCount"))} <strong>${stats.implicit_units}</strong></span>` + `<span>${esc2(t("deepEdgesCount"))} <strong>${stats.support_edges}</strong></span>` + `<span>${esc2(t("deepWeakCount"))} <strong>${stats.weakness_annotations}</strong></span>` + `</div></div>` + `<div class=dna-panel style="grid-template-columns:1fr"><div class=dna-bars>${barHtml}</div></div>` + legendHtml + `<h3 class=adapt-subhead>${esc2(t("deepGapsTitle"))}</h3>` + `<ul class=deep-gap-list>${gapsHtml || `<div class=empty-note>${esc2(t("noFindings"))}</div>`}</ul>` + `<h3 class=adapt-subhead>${esc2(t("deepUnitsTitle"))}</h3>` + columnsHtml + arcHtml + rewritesHtml;
+  return `<div class=adapt-toolbar style="padding-top:0">` + `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">` + modeSwitchHtml + `<button class="action-btn primary" data-action="load-deep-json" type="button">${esc2(t("importDeepJson"))}</button>` + `<button class=action-btn data-action="export-deep-html" type="button">${esc2(t("exportDeepHtml"))}</button>` + `</div>` + `<span class=muted-label style="font-size:11.5px">${esc2(state.deepAuditSource)}</span>` + `</div>` + `<div class=deep-banner>` + `<div class=deep-banner-meta><span>${esc2(a.generated_by || "MCP / Skill Deep Semantic Audit")}</span><span>${esc2(t("deepOfflineNote"))}</span></div>` + `<strong>${a.mode === "adapt" ? "范本与目标 / Adapt" : "主编辑器 / Editor"} · ${sourceStatus(a, a.mode === "adapt" ? state.adaptTarget : editorSource(), state.adaptExemplar)}</strong><br>` + `${esc2(a.summary)}` + `</div>` + `<div class=adapt-score-strip>` + `<div class=adapt-big-score>${a.overall_logic_score}<small> / 100 · ${esc2(t("deepScoreLabel"))}</small></div>` + `<div class=adapt-telemetry>` + `<span>${esc2(t("deepGapsCount"))} <strong>${a.semantic_gaps.length}</strong></span>` + `<span>${esc2(t("deepImplicitCount"))} <strong>${stats.implicit_units}</strong></span>` + `<span>${esc2(t("deepEdgesCount"))} <strong>${stats.support_edges}</strong></span>` + `<span>${esc2(t("deepWeakCount"))} <strong>${stats.weakness_annotations}</strong></span>` + `</div></div>` + `<div class=dna-panel style="grid-template-columns:1fr"><div class=dna-bars>${barHtml}</div></div>` + legendHtml + `<h3 class=adapt-subhead>${esc2(t("deepGapsTitle"))}</h3>` + `<ul class=deep-gap-list>${gapsHtml || `<div class=empty-note>${esc2(t("noFindings"))}</div>`}</ul>` + `<h3 class=adapt-subhead>${esc2(t("deepUnitsTitle"))}</h3>` + columnsHtml + arcHtml + rewritesHtml;
 }
 function adaptView() {
   const modeSwitchHtml = `<div class=mode-switch>` + `<button data-adapt-mode="local" aria-pressed="${state.adaptMode === "local"}" type="button">${esc2(t("adaptModeLocal"))}</button>` + `<button data-adapt-mode="deep" aria-pressed="${state.adaptMode === "deep"}" type="button">${esc2(t("adaptModeDeep"))}</button>` + `</div>`;
@@ -5668,7 +6064,7 @@ function adaptView() {
   const planRows = r.actions.map((a) => `<li>` + `<div><span class="prio-badge prio-${a.priority}">${a.priority}</span></div>` + `<div><div class=action-title>${esc2(state.lang === "zh" ? a.title_zh : a.title_en)}</div>` + `<div class=action-detail>${esc2(state.lang === "zh" ? a.detail_zh : a.detail_en)}</div></div>` + `</li>`).join("");
   const aiPrompt = state.lang === "zh" ? r.ai_prompt_zh : r.ai_prompt_en;
   const inputsDrawer = state.adaptInputsOpen ? `<div class=adapt-inputs>` + `<div>` + `<div class=adapt-pane-head><span class=adapt-pane-label>${esc2(t("adaptExemplarLabel"))}</span>` + `<button class=action-btn data-action="load-exemplar-file" type="button">${esc2(t("adaptLoadFile"))}</button></div>` + `<textarea id=adapt-exemplar-input class=adapt-textarea spellcheck="false">${esc2(state.adaptExemplar)}</textarea>` + `</div>` + `<div>` + `<div class=adapt-pane-head><span class=adapt-pane-label>${esc2(t("adaptTargetLabel"))}</span>` + `<button class=action-btn data-action="load-target-file" type="button">${esc2(t("adaptLoadFile"))}</button></div>` + `<textarea id=adapt-target-input class=adapt-textarea spellcheck="false">${esc2(state.adaptTarget)}</textarea>` + `</div>` + `</div>` : "";
-  return `<div class=adapt-toolbar style="padding-top:0">` + `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">` + modeSwitchHtml + `<button class="action-btn${state.adaptInputsOpen ? " active" : ""}" data-action="toggle-adapt-inputs" type="button">${esc2(state.adaptInputsOpen ? t("adaptHideInputs") : t("adaptEditInputs"))}</button>` + `<button class=action-btn data-action="load-exemplar-file" type="button">${esc2(t("adaptLoadFile"))} · ①</button>` + `<button class=action-btn data-action="load-target-file" type="button">${esc2(t("adaptLoadFile"))} · ②</button>` + `<input id=adapt-section-filter class=adapt-section-input type="text" value="${esc2(state.adaptSectionFilter)}" placeholder="${esc2(t("adaptSectionPlaceholder"))}" />` + `</div>` + `<div style="display:flex;gap:8px;flex-wrap:wrap">` + `<button class="action-btn primary" data-action="run-adapt" type="button">${esc2(t("adaptRun"))}</button>` + `<button class=action-btn data-action="load-deep-json" type="button">${esc2(t("importDeepJson"))}</button>` + `<button class=action-btn data-copy="adapt-prompt" type="button">${esc2(t("adaptCopyPrompt"))}</button>` + `</div></div>` + conditionsHtml + inputsDrawer + `<div class=adapt-score-strip>` + `<div class=adapt-big-score>${r.alignment_score}<small> / 100 · ${esc2(t("adaptScoreLabel"))}</small></div>` + `<div class=adapt-telemetry>` + `<span>${esc2(t("adaptMatched"))} <strong>${r.coverage.matched}</strong></span>` + `<span>${esc2(t("adaptPartial"))} <strong>${r.coverage.partial}</strong></span>` + `<span>${esc2(t("adaptMissing"))} <strong>${r.coverage.missing}</strong></span>` + (r.coverage.not_applicable ? `<span>${esc2(t("adaptNA"))} <strong>${r.coverage.not_applicable}</strong></span>` : "") + (r.order_inversions.length ? `<span style="color:var(--vermilion)">${esc2(t("adaptOrderInversions"))} <strong style="color:var(--vermilion)">${r.order_inversions.length}</strong></span>` : "") + `<span>Code <strong>${tgT.code_blocks}/${exT.code_blocks}</strong></span>` + `<span>Output <strong>${tgT.output_blocks}/${exT.output_blocks}</strong></span>` + `<span>Fig <strong>${tgT.figures}/${exT.figures}</strong></span>` + `<span>Ref <strong>${tgT.cross_refs}/${exT.cross_refs}</strong></span>` + `</div></div>` + dnaHtml + `<div class=flow-strip>${flowHtml}</div>` + orderAlertHtml + legendHtml + `<div class=color-columns>` + `<div>` + `<div class=color-col-head><span class=color-col-title>${esc2(r.exemplar.title)}</span><span class=muted-label>${r.exemplar.blocks.length} ${esc2(t("paragraphs"))}</span></div>` + `<div class=color-col-scroll>${renderColoredColumn(r.exemplar.blocks, statusByMove, true)}</div>` + `</div>` + `<div>` + `<div class=color-col-head><span class=color-col-title>${esc2(r.target.title)}</span><span class=muted-label>${r.target.blocks.length} ${esc2(t("paragraphs"))}</span></div>` + `<div class=color-col-scroll>${renderColoredColumn(r.target.blocks, statusByMove, false)}</div>` + `</div>` + `</div>` + `<h3 class=adapt-subhead>${esc2(t("adaptPlanTitle"))}</h3>` + `<ul class=action-plan>${planRows || `<div class=empty-note>${esc2(t("noFindings"))}</div>`}</ul>` + `<h3 class=adapt-subhead>${esc2(t("adaptMatrixTitle"))}</h3>` + `<table class=ed-table><thead><tr>` + `<th>${esc2(t("adaptColMove"))}</th><th>${esc2(t("adaptColStatus"))}</th><th>${esc2(t("adaptColEx"))}</th><th>${esc2(t("adaptColTg"))}</th><th>${esc2(t("adaptColGap"))}</th>` + `</tr></thead><tbody>${matrixRows}</tbody></table>` + `<h3 class=adapt-subhead>${esc2(t("adaptPromptTitle"))}</h3>` + `<div class=code-block id=adapt-prompt-box><button class=copy-mini data-copy="adapt-prompt" type="button">${esc2(t("copy"))}</button>${esc2(aiPrompt)}</div>`;
+  return `<div class=adapt-toolbar style="padding-top:0">` + `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">` + modeSwitchHtml + `<button class="action-btn${state.adaptInputsOpen ? " active" : ""}" data-action="toggle-adapt-inputs" type="button">${esc2(state.adaptInputsOpen ? t("adaptHideInputs") : t("adaptEditInputs"))}</button>` + `<button class=action-btn data-action="load-exemplar-file" type="button">${esc2(t("adaptLoadFile"))} · ①</button>` + `<button class=action-btn data-action="load-target-file" type="button">${esc2(t("adaptLoadFile"))} · ②</button>` + `<input id=adapt-section-filter class=adapt-section-input type="text" value="${esc2(state.adaptSectionFilter)}" placeholder="${esc2(t("adaptSectionPlaceholder"))}" />` + `</div>` + `<div style="display:flex;gap:8px;flex-wrap:wrap">` + `<button class="action-btn primary" data-action="run-adapt" type="button">${esc2(t("adaptRun"))}</button>` + `<button class=action-btn data-action="load-deep-json" type="button">${esc2(t("importDeepJson"))}</button>` + `<button class=action-btn data-copy="adapt-prompt" type="button">${esc2(t("adaptCopyPrompt"))}</button>` + `</div></div>` + conditionsHtml + inputsDrawer + `<div class=adapt-score-strip>` + `<div class=adapt-big-score>${r.alignment_score ?? "N/A"}<small>${r.alignment_score === null ? "" : " / 100"} · ${esc2(t("adaptScoreLabel"))}</small></div>` + `<div class=adapt-telemetry>` + `<span>${esc2(t("adaptMatched"))} <strong>${r.coverage.matched}</strong></span>` + `<span>${esc2(t("adaptPartial"))} <strong>${r.coverage.partial}</strong></span>` + `<span>${esc2(t("adaptMissing"))} <strong>${r.coverage.missing}</strong></span>` + (r.coverage.not_applicable ? `<span>${esc2(t("adaptNA"))} <strong>${r.coverage.not_applicable}</strong></span>` : "") + (r.order_inversions.length ? `<span style="color:var(--vermilion)">${esc2(t("adaptOrderInversions"))} <strong style="color:var(--vermilion)">${r.order_inversions.length}</strong></span>` : "") + `<span>Code <strong>${tgT.code_blocks}/${exT.code_blocks}</strong></span>` + `<span>Output <strong>${tgT.output_blocks}/${exT.output_blocks}</strong></span>` + `<span>Fig <strong>${tgT.figures}/${exT.figures}</strong></span>` + `<span>Ref <strong>${tgT.cross_refs}/${exT.cross_refs}</strong></span>` + `</div></div>` + dnaHtml + `<div class=flow-strip>${flowHtml}</div>` + orderAlertHtml + legendHtml + `<div class=color-columns>` + `<div>` + `<div class=color-col-head><span class=color-col-title>${esc2(r.exemplar.title)}</span><span class=muted-label>${r.exemplar.blocks.length} ${esc2(t("paragraphs"))}</span></div>` + `<div class=color-col-scroll>${renderColoredColumn(r.exemplar.blocks, statusByMove, true)}</div>` + `</div>` + `<div>` + `<div class=color-col-head><span class=color-col-title>${esc2(r.target.title)}</span><span class=muted-label>${r.target.blocks.length} ${esc2(t("paragraphs"))}</span></div>` + `<div class=color-col-scroll>${renderColoredColumn(r.target.blocks, statusByMove, false)}</div>` + `</div>` + `</div>` + `<h3 class=adapt-subhead>${esc2(t("adaptPlanTitle"))}</h3>` + `<ul class=action-plan>${planRows || `<div class=empty-note>${esc2(t("noFindings"))}</div>`}</ul>` + `<h3 class=adapt-subhead>${esc2(t("adaptMatrixTitle"))}</h3>` + `<table class=ed-table><thead><tr>` + `<th>${esc2(t("adaptColMove"))}</th><th>${esc2(t("adaptColStatus"))}</th><th>${esc2(t("adaptColEx"))}</th><th>${esc2(t("adaptColTg"))}</th><th>${esc2(t("adaptColGap"))}</th>` + `</tr></thead><tbody>${matrixRows}</tbody></table>` + `<h3 class=adapt-subhead>${esc2(t("adaptPromptTitle"))}</h3>` + `<div class=code-block id=adapt-prompt-box><button class=copy-mini data-copy="adapt-prompt" type="button">${esc2(t("copy"))}</button>${esc2(aiPrompt)}</div>`;
 }
 function guideView() {
   const mcpSnippet = `{
@@ -5798,6 +6194,7 @@ function tryLoadDeepAudit(raw, sourceLabel) {
       toast(`${t("deepToastInvalid")}: ${res.errors[0] ?? ""}`);
       return true;
     }
+    syncAdaptInputs();
     state.deepAudit = res.audit;
     state.deepAuditSource = sourceLabel;
     state.deepFocusRole = null;
@@ -5932,6 +6329,10 @@ el("editor-clear").addEventListener("click", () => {
   editor.value = "";
   editor.focus();
 });
+el("source-editor").addEventListener("input", () => {
+  if (state.adaptMode === "deep" && state.tab === "adapt")
+    renderView();
+});
 el("source-editor").addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
     e.preventDefault();
@@ -5957,16 +6358,21 @@ el("export-ir").addEventListener("click", () => {
   download("manuscript-ir.json", JSON.stringify(state.ir, null, 2), "application/json;charset=utf-8");
   toast(t("toastIr"));
 });
-function runAdaptCompare() {
+function syncAdaptInputs() {
   const exEl = document.getElementById("adapt-exemplar-input");
   const tgEl = document.getElementById("adapt-target-input");
   const secEl = document.getElementById("adapt-section-filter");
-  if (exEl)
+  if (exEl && exEl.value !== state.adaptExemplar.replace(/\r\n?/g, `
+`))
     state.adaptExemplar = exEl.value;
-  if (tgEl)
+  if (tgEl && tgEl.value !== state.adaptTarget.replace(/\r\n?/g, `
+`))
     state.adaptTarget = tgEl.value;
   if (secEl)
     state.adaptSectionFilter = secEl.value.trim();
+}
+function runAdaptCompare() {
+  syncAdaptInputs();
   state.adaptReport = compareToBlueprint(state.adaptExemplar, state.adaptTarget, {
     exemplarTitle: state.adaptExemplarName,
     targetTitle: state.adaptTargetName,
@@ -6115,7 +6521,7 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (actionBtn?.dataset.action === "export-deep-html") {
-    download("deep-logic-report.html", createDeepAuditReportHtml(state.deepAudit), "text/html;charset=utf-8");
+    download("deep-logic-report.html", createDeepAuditReportHtml(state.deepAudit, state.deepAudit.mode === "adapt" ? state.adaptTarget : editorSource(), state.adaptExemplar), "text/html;charset=utf-8");
     toast(t("deepHtmlExported"));
     return;
   }
@@ -6126,6 +6532,7 @@ document.addEventListener("click", async (e) => {
   }
   const adaptModeBtn = target.closest("[data-adapt-mode]");
   if (adaptModeBtn?.dataset.adaptMode) {
+    syncAdaptInputs();
     state.adaptMode = adaptModeBtn.dataset.adaptMode;
     renderView();
     return;
