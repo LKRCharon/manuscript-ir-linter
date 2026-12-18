@@ -1,0 +1,182 @@
+{
+  "ir_version": "0.2.0",
+  "document": {
+    "id": "llm-serving-kvcache-en",
+    "kind": "book",
+    "title": "LLM Serving Systems: KV Cache Memory Management & PagedAttention (Excerpt)",
+    "mission": "Analyze autoregressive inference memory bottlenecks, PagedAttention virtual paging, continuous batching, and prefix caching tradeoffs.",
+    "scope": "LLM serving memory bottlenecks and KV cache overview",
+    "children": [
+      {
+        "id": "ch-bottleneck",
+        "kind": "chapter",
+        "title": "1.1 Autoregressive Inference & Memory Bottlenecks",
+        "mission": "Distinguish compute-bound prefill from memory-bound decode and quantify KV cache fragmentation.",
+        "scope": "LLM serving memory bottlenecks and KV cache overview",
+        "edges_to_siblings": [
+          {
+            "to_id": "ch-pagedattention",
+            "relation": "builds_on",
+            "anchor": "Because contiguous reservation wastes GPU memory, the next section introduces virtual paging"
+          }
+        ],
+        "children": [
+          {
+            "id": "sec-kv-problem",
+            "kind": "section",
+            "title": "Prefill, Decode, and Memory Fragmentation",
+            "mission": "Contrast prefill and decode characteristics and classify contiguous allocation waste.",
+            "promises_made": [
+              {
+                "id": "promise-roofline-chart",
+                "text": "Include a Roofline throughput curve across concurrency levels with unified P99 latency definitions in the scheduling chapter."
+              }
+            ],
+            "children": [
+              {
+                "id": "p-phases",
+                "kind": "paragraph",
+                "title": "Prefill vs. Token-by-Token Decode",
+                "mission": "Clarify why decode throughput is bounded by KV cache memory capacity and bandwidth.",
+                "density_type": "abstract",
+                "scope": "LLM serving memory bottlenecks and KV cache overview",
+                "text": "Autoregressive LLM inference consists of a compute-bound prefill phase that processes the full prompt in parallel and a memory-bound decode phase that generates one token per step while repeatedly reading the historical KV cache. In multi-tenant serving, how many concurrent requests fit inside GPU memory directly governs system throughput and cost per token."
+              },
+              {
+                "id": "p-fragmentation",
+                "kind": "paragraph",
+                "title": "Three Sources of Contiguous Allocation Waste",
+                "mission": "Explain reservation waste, internal fragmentation, and external fragmentation.",
+                "density_type": "summary",
+                "concepts_used": ["paged-attention"],
+                "scope": "LLM serving memory bottlenecks and KV cache overview",
+                "text": "Early serving engines pre-allocate a contiguous KV cache buffer sized to the maximum sequence length for every request. Because output length is unknown upfront, this strategy causes reservation waste, internal fragmentation, and external fragmentation. SOSP '23 vLLM measurements show that contiguous reservation often leaves over 60% of allocated KV cache memory unused."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ch-pagedattention",
+        "kind": "chapter",
+        "title": "1.2 PagedAttention Virtual Memory Mechanism",
+        "mission": "Explain logical blocks, physical block tables, and non-contiguous attention kernels.",
+        "scope": "Paged memory · logical-to-physical block mapping",
+        "transition": "Having identified contiguous allocation waste, we now turn to OS-inspired PagedAttention.",
+        "edges_to_siblings": [
+          {
+            "to_id": "ch-scheduling",
+            "relation": "contrasts",
+            "anchor": "Paging solves spatial utilization; the next section addresses iteration-level scheduling"
+          }
+        ],
+        "children": [
+          {
+            "id": "sec-block-table",
+            "kind": "section",
+            "title": "Logical Blocks, Physical Blocks, and Block Tables",
+            "mission": "Define fixed-size KV blocks, on-demand allocation, and copy-on-write sharing.",
+            "children": [
+              {
+                "id": "p-block-mapping",
+                "kind": "paragraph",
+                "title": "On-Demand Non-Contiguous Block Allocation",
+                "mission": "Define logical blocks, physical blocks, and block table indirection.",
+                "density_type": "abstract",
+                "concepts_defined": ["kv-block", "paged-attention"],
+                "concepts_used": ["kv-block", "paged-attention"],
+                "scope": "Paged memory · logical-to-physical block mapping",
+                "text": "PagedAttention partitions each request's KV cache into fixed-size logical blocks (for example, 16 tokens per block) mapped via a block table to non-contiguous physical GPU blocks. New physical blocks are allocated only when the current block fills up, bounding internal fragmentation to the final partial block and raising effective memory utilization close to 96%."
+              },
+              {
+                "id": "p-cow-sharing",
+                "kind": "paragraph",
+                "title": "Prefix Sharing and Copy-on-Write",
+                "mission": "Explain how beam search and shared system prompts share physical blocks safely.",
+                "density_type": "example",
+                "concepts_defined": ["copy-on-write"],
+                "concepts_used": ["kv-block", "copy-on-write"],
+                "scope": "Paged memory · logical-to-physical block mapping",
+                "text": "When multiple requests share a system prompt or diverge during beam search, their logical blocks point to the same physical blocks with reference counts. Only when a branch writes to a shared block does the engine trigger copy-on-write to allocate a private physical block, cutting memory footprint without redundant prefill."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ch-scheduling",
+        "kind": "chapter",
+        "title": "1.3 Continuous Batching & Preemption",
+        "mission": "Analyze iteration-level scheduling and swap vs. recompute preemption policies.",
+        "scope": "Iteration-level scheduling · throughput vs. latency",
+        "transition": "With high memory utilization unlocked, the scheduler must eliminate batch bubbles.",
+        "children": [
+          {
+            "id": "sec-continuous-batch",
+            "kind": "section",
+            "title": "Iteration-Level Scheduling and Preemption",
+            "mission": "Contrast static batching with continuous batching and explain preemption recovery.",
+            "children": [
+              {
+                "id": "p-iter-scheduling",
+                "kind": "paragraph",
+                "title": "Eliminating Batch-Level Stragglers",
+                "mission": "Explain per-iteration request admission and retirement.",
+                "density_type": "abstract",
+                "concepts_defined": ["continuous-batching"],
+                "concepts_used": ["continuous-batching"],
+                "scope": "Iteration-level scheduling · throughput vs. latency",
+                "text": "Static batching forces finished short requests to wait for the longest sequence in the batch, wasting GPU cycles. Continuous batching checks completion after every decode iteration, immediately freeing finished blocks and admitting queued requests on the next step. Early trials look strong, which proves the scheduler is ready for full production, therefore we should deploy it immediately."
+              },
+              {
+                "id": "p-preemption",
+                "kind": "paragraph",
+                "title": "Preemption Under Memory Pressure",
+                "mission": "Compare swapping physical blocks to host RAM against discarding and recomputing.",
+                "density_type": "abstract",
+                "concepts_used": ["kv-block", "continuous-batching"],
+                "scope": "Paged memory · logical-to-physical block mapping",
+                "text": "Under traffic spikes, a legacy cache pool must preempt lower-priority blocks to keep active requests moving. Engines choose between swapping blocks to CPU memory and recomputing prefixes later; for small block sizes, PCIe transfer overhead can make recomputation faster than swapping."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "id": "paged-attention",
+      "term": "PagedAttention",
+      "defined_at": "p-block-mapping",
+      "banned_aliases": ["legacy cache pool"]
+    },
+    {
+      "id": "kv-block",
+      "term": "KV Physical Block",
+      "defined_at": "p-block-mapping"
+    },
+    {
+      "id": "logical-block",
+      "term": "Logical Block",
+      "defined_at": "p-block-mapping"
+    },
+    {
+      "id": "block-table",
+      "term": "Block Table",
+      "defined_at": "p-block-mapping"
+    },
+    {
+      "id": "copy-on-write",
+      "term": "Copy-on-Write",
+      "defined_at": "p-cow-sharing",
+      "depends_on": ["kv-block"]
+    },
+    {
+      "id": "continuous-batching",
+      "term": "Continuous Batching",
+      "defined_at": "p-iter-scheduling",
+      "depends_on": ["paged-attention"]
+    }
+  ]
+}

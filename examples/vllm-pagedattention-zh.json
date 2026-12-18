@@ -1,0 +1,182 @@
+{
+  "ir_version": "0.2.0",
+  "document": {
+    "id": "llm-serving-kvcache",
+    "kind": "book",
+    "title": "大语言模型推理系统：KV Cache 内存管理与 PagedAttention（节选）",
+    "mission": "系统剖析自回归推理中的显存瓶颈、PagedAttention 分页机制、连续批处理调度与前缀缓存权衡。",
+    "scope": "大模型推理显存瓶颈与 KV Cache 管理总览",
+    "children": [
+      {
+        "id": "ch-bottleneck",
+        "kind": "chapter",
+        "title": "1.1 自回归推理与显存瓶颈",
+        "mission": "界定预填充与解码两阶段的计算特征，并说明为何 KV Cache 碎片化限制了吞吐上限。",
+        "scope": "大模型推理显存瓶颈与 KV Cache 管理总览",
+        "edges_to_siblings": [
+          {
+            "to_id": "ch-pagedattention",
+            "relation": "builds_on",
+            "anchor": "由于静态预分配会导致严重内部碎片，下文引入虚拟内存分页思想"
+          }
+        ],
+        "children": [
+          {
+            "id": "sec-kv-problem",
+            "kind": "section",
+            "title": "Prefill、Decode 与显存碎片",
+            "mission": "对比计算受限的 Prefill 与访存受限的 Decode，量化连续显存预分配的浪费来源。",
+            "promises_made": [
+              {
+                "id": "promise-roofline-chart",
+                "text": "在调度章节补全不同并发度下的 Roofline 吞吐曲线并统一 P99 延迟口径。"
+              }
+            ],
+            "children": [
+              {
+                "id": "p-phases",
+                "kind": "paragraph",
+                "title": "预填充与逐词解码的资源特征",
+                "mission": "明确 Prefill 阶段受限于算力，而 Decode 阶段受限于显存带宽与容量。",
+                "density_type": "abstract",
+                "scope": "大模型推理显存瓶颈与 KV Cache 管理总览",
+                "text": "大语言模型的自回归推理包含预填充（Prefill）与解码（Decode）两个阶段。预填充阶段并行处理全部提示词，计算密度高，主要受限于 GPU 矩阵算力；解码阶段每步仅生成一个新词元，必须反复读取历史键值缓存（KV Cache），因此成为典型的访存带宽与显存容量受限型任务。在多租户在线服务中，能否在单卡显存内同时容纳足够大的批量（Batch Size），直接决定了系统的吞吐与单位词元成本。"
+              },
+              {
+                "id": "p-fragmentation",
+                "kind": "paragraph",
+                "title": "连续显存分配的三类浪费",
+                "mission": "说明传统静态预分配导致的保留浪费、内部碎片与外部碎片。",
+                "density_type": "summary",
+                "concepts_used": ["paged-attention"],
+                "scope": "大模型推理显存瓶颈与 KV Cache 管理总览",
+                "text": "早期推理框架通常按最大序列长度（例如 4096 或 8192 个词元）为每个请求预先分配一段连续显存。由于请求实际输出长度在生成前未知，这种做法会同时引发三类浪费：尚未用到的预留空间、超过实际长度的内部碎片，以及不同长度请求释放后难以复用的外部碎片。SOSP '23 的 vLLM 实测表明，在传统连续分配策略下，实际有效利用的 KV Cache 显存往往不足 40%。"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ch-pagedattention",
+        "kind": "chapter",
+        "title": "1.2 PagedAttention 分页注意力机制",
+        "mission": "以操作系统虚拟内存为类比，剖析逻辑块、物理块表与非连续注意力计算。",
+        "scope": "分页显存 · 逻辑块到物理块映射",
+        "transition": "明确连续显存分配的碎片根源后，本章转向受操作系统虚拟内存启发的 PagedAttention。",
+        "edges_to_siblings": [
+          {
+            "to_id": "ch-scheduling",
+            "relation": "contrasts",
+            "anchor": "分页解决了空间利用率问题，下文进一步讨论动态调度与前缀复用"
+          }
+        ],
+        "children": [
+          {
+            "id": "sec-block-table",
+            "kind": "section",
+            "title": "逻辑块、物理块与块表映射",
+            "mission": "说明固定大小的 KV Block 划分、按需分配与写时复制（Copy-on-Write）。",
+            "children": [
+              {
+                "id": "p-block-mapping",
+                "kind": "paragraph",
+                "title": "非连续物理块的按需分配",
+                "mission": "定义逻辑块、物理块与 Block Table 的映射关系。",
+                "density_type": "abstract",
+                "concepts_defined": ["kv-block", "paged-attention"],
+                "concepts_used": ["kv-block", "paged-attention"],
+                "scope": "分页显存 · 逻辑块到物理块映射",
+                "text": "PagedAttention 将每个请求的 KV Cache 切分为固定词元数的逻辑块（例如每块 16 个词元），并通过块表（Block Table）将逻辑块动态映射到非连续的物理显存块。推理系统不再一次性预留最大长度，而是仅在当前块写满时才分配下一个物理块。借助块表间接寻址，内部碎片被严格限制在每个序列的最后一个未满块内，显存利用率可提升至接近 96%。"
+              },
+              {
+                "id": "p-cow-sharing",
+                "kind": "paragraph",
+                "title": "共享前缀与写时复制",
+                "mission": "说明 Beam Search、并行采样与系统提示词如何通过引用计数共享物理块。",
+                "density_type": "example",
+                "concepts_defined": ["copy-on-write"],
+                "concepts_used": ["kv-block", "copy-on-write"],
+                "scope": "分页显存 · 逻辑块到物理块映射",
+                "text": "当多个请求共享同一段系统提示词，或同一请求在束搜索（Beam Search）中分叉出多条候选序列时，它们的逻辑块可以直接指向同一批物理块，仅在块表元数据中维护引用计数。直到某条分支需要修改共享块的最后一个词元位置时，推理引擎才触发写时复制（Copy-on-Write），分配新物理块并递减原块计数，从而在不增加计算开销的前提下显著压缩显存占用。"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ch-scheduling",
+        "kind": "chapter",
+        "title": "1.3 连续批处理与前缀缓存",
+        "mission": "分析迭代级调度（Continuous Batching）与自动前缀缓存（APC / RadixAttention）的吞吐收益与抢占代价。",
+        "scope": "迭代级调度 · 吞吐与延迟权衡",
+        "transition": "在分页显存打通高并发容量后，系统还需在调度层面消除短请求等待长请求的空泡。",
+        "children": [
+          {
+            "id": "sec-continuous-batch",
+            "kind": "section",
+            "title": "迭代级调度与显存抢占",
+            "mission": "对比静态批处理与迭代级调度，并说明显存紧张时的换出（Swap）与重算（Recompute）策略。",
+            "children": [
+              {
+                "id": "p-iter-scheduling",
+                "kind": "paragraph",
+                "title": "消除批内木桶效应",
+                "mission": "说明每个解码步动态插拔请求的机制。",
+                "density_type": "abstract",
+                "concepts_defined": ["continuous-batching"],
+                "concepts_used": ["continuous-batching"],
+                "scope": "迭代级调度 · 吞吐与延迟权衡",
+                "text": "传统静态批处理必须等待同批次中最长的序列生成完毕，才能释放显存并接纳新请求，造成严重的 GPU 算力空泡。连续批处理（Continuous Batching，又称迭代级调度）在每一次前向解码迭代结束时检查序列完成状态：一旦某条请求输出结束符，立刻回收其物理块并在下一迭代插入等待队列中的新请求，大幅提升整体吞吐。"
+              },
+              {
+                "id": "p-preemption",
+                "kind": "paragraph",
+                "title": "高负载下的抢占与恢复",
+                "mission": "对比物理块换出到主机内存与直接释放重算两种抢占策略。",
+                "density_type": "abstract",
+                "concepts_used": ["kv-block", "continuous-batching"],
+                "scope": "分页显存 · 逻辑块到物理块映射",
+                "text": "当并发激增导致物理块池耗尽时，传统缓存池必须抢占低优先级请求的显存块以保障高优请求继续推进。常见恢复策略分为换出（Swap，将物理块拷贝至 CPU 内存）与重算（Recompute，丢弃 KV Cache 待空闲时重新预填充）。对于块大小较小的配置，PCIe 带宽可能成为换出瓶颈，此时重算往往延迟更低。"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "id": "paged-attention",
+      "term": "PagedAttention",
+      "defined_at": "p-block-mapping",
+      "banned_aliases": ["传统缓存池"]
+    },
+    {
+      "id": "kv-block",
+      "term": "KV 物理块",
+      "defined_at": "p-block-mapping"
+    },
+    {
+      "id": "logical-block",
+      "term": "逻辑块",
+      "defined_at": "p-block-mapping"
+    },
+    {
+      "id": "block-table",
+      "term": "块表映射",
+      "defined_at": "p-block-mapping"
+    },
+    {
+      "id": "copy-on-write",
+      "term": "写时复制",
+      "defined_at": "p-cow-sharing",
+      "depends_on": ["kv-block"]
+    },
+    {
+      "id": "continuous-batching",
+      "term": "连续批处理",
+      "defined_at": "p-iter-scheduling",
+      "depends_on": ["paged-attention"]
+    }
+  ]
+}

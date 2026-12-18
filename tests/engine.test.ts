@@ -10,8 +10,8 @@ import {
   type ManuscriptIR,
 } from "../src/index";
 import demo from "../examples/demo.json";
-import trustllmZh from "../examples/trustllm-watermark-zh.json";
-import trustllmEn from "../examples/trustllm-watermark-en.json";
+import trustllmZh from "../examples/vllm-pagedattention-zh.json";
+import trustllmEn from "../examples/vllm-pagedattention-en.json";
 import fixtures from "../fixtures/logic-cases.json";
 import { localizeFinding, localizeImpactReason } from "../src/i18n";
 

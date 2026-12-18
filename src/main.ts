@@ -514,7 +514,7 @@ const state = {
   adaptFocusMove: null as MoveKind | null,
   adaptFocusRole: null as DiscourseRole | null,
   deepAudit: DEEP_AUDIT_SAMPLE_ZH as DeepLogicAudit,
-  deepAuditSource: "内置 MCP 示例 (TrustLLM Ch.6 → Ch.7)",
+  deepAuditSource: "内置 MCP 示例 (vLLM 范本 → SGLang 初稿)",
   deepFocusRole: null as DiscourseRole | null,
   proofMode: "errors" as "errors" | "logic",
   proofFocusRole: null as DiscourseRole | null,

@@ -345,7 +345,7 @@ function isOutputCodeBlock(text: string): boolean {
   const clean = text.replace(/^```[\w-]*\n?|\n?```$/g, "").trim();
   if (!clean) return false;
   if (
-    /^(?:git |python |pip |npm |bun |node |hallullm |marksec |marksec-toolkit |marksec-api |curl |cd |from |import |def |class )/m.test(
+    /^(?:git |python |pip |npm |bun |node |vllm |sglang |uv |pytest |curl |cd |from |import |def |class )/m.test(
       clean,
     ) ||
     /^\s*[a-zA-Z_]\w*\s*=\s*\w+\(/m.test(clean)
@@ -355,7 +355,7 @@ function isOutputCodeBlock(text: string): boolean {
   // Reject configuration JSON (e.g., algorithm_name / backend / hash_key)
   if (/"(?:algorithm_name|backend|hash_key)"/.test(clean)) return false;
   return (
-    /(?:^#\s+.*report|^\s*-\s*\*\*(?:risk|score)|^\s*(?:Detection result|Mitigation method|Baseline response|Watermarked:|Scrubbed:|Score:|Threshold decision)|\|\s*method\s*\|)/im.test(
+    /(?:^#\s+.*report|^\s*-\s*\*\*(?:risk|score)|^\s*(?:Detection result|Mitigation method|Baseline response|Watermarked:|Scrubbed:|Score:|Threshold decision|Processed prompts:|KV cache utilization:)|Serving Benchmark Result|\|\s*method\s*\|)/im.test(
       clean,
     ) ||
     /"(?:z_score|is_watermarked|is_hallucinated|green_fraction|num_scored_tokens|score_kind)"/.test(
@@ -366,7 +366,7 @@ function isOutputCodeBlock(text: string): boolean {
 
 function isCliCodeBlock(text: string): boolean {
   const clean = text.replace(/^```[\w-]*\n?|\n?```$/g, "").trim();
-  return /(?:^\s*(?:git clone|pip install|python -m pip|python |hallullm |marksec |manuscript-ir-linter |bun |npm |node )|^\s*--[a-z]+)/m.test(
+  return /(?:^\s*(?:git clone|pip install|python -m pip|python |vllm |sglang |manuscript-ir-linter |bun |npm |node )|^\s*--[a-z]+)/m.test(
     clean,
   );
 }
@@ -453,7 +453,7 @@ function detectMovesForNode(
         !/(?:git clone|pip install|web_demo|server\.py|benchmark|calibrate|-g\s+\S+\.ya?ml)/i.test(
           text,
         )
-      : /(?:命令行调用|命令行入口|CLI\s*调用|终端运行|hallullm detect|hallullm mitigate|marksec-toolkit)/i.test(
+      : /(?:命令行调用|命令行入口|CLI\s*调用|终端运行|vllm serve|vllm bench|sglang\.launch_server)/i.test(
           scopeText,
         )
   ) {

@@ -1,145 +1,127 @@
 export const ADAPT_SAMPLE_ZH = {
-  exemplarName: "TrustLLM 第六章 · 实践与应用 (HalluLLM 范本)",
-  targetName: "TrustLLM 第七章 · 实践与应用 (MarkSec 当前稿)",
+  exemplarName: "大模型推理实践 · vLLM 范本 (PagedAttention)",
+  targetName: "大模型推理实践 · SGLang 初稿 (RadixAttention)",
   exemplarText: `\\section{实践与应用}
-前文介绍的幻觉检测与缓解方法，需要结合模型实际生成的回答，才能观察检测信号与推理干预效果。本节以配套的 HalluLLM 工具包\\footnote{\\url{https://github.com/ZJU-TrustAID/HalluLLM}}为例，演示从安装、代码调用到在线演示的完整流程。
+前文介绍的 PagedAttention 分页显存管理与连续批处理调度，需要结合真实推理服务负载，才能观察显存利用率、首字延迟（TTFT）与吞吐收益。本节以开源推理引擎 vLLM\\footnote{\\url{https://github.com/vllm-project/vllm}}为例，演示从环境安装、服务部署、基准压测到交互监控的完整流程。
 
-\\subsection{工具包简介及安装}
-HalluLLM 涵盖白盒检测（MTP、LNTP、词元熵、EigenScore）与黑盒检测（FActScore、P(True)、语义熵、SelfCheck），这些方法对应\\autoref{sec:hallucination-detection} 的介绍；缓解方法包含 DoLa、ITI（见\\autoref{sec:factuality-decoding}）、CAD（见\\autoref{sec:faithfulness-decoding}）与 CoVe。
+\\subsection{引擎简介及安装}
+vLLM 涵盖 PagedAttention 非连续块表管理（对应\\autoref{sec:paged-attention}）、连续批处理调度（见\\autoref{sec:continuous-batching}）与自动前缀缓存（APC，见\\autoref{sec:prefix-caching}），并支持 FP8/AWQ 量化与 OpenAI 兼容接口。
 
-\\mypara{工具包安装}
-工具包需要 Python 3.10 或以上版本。获取源码后安装依赖：
+\\mypara{环境安装}
+工具包需要 Python 3.10 或以上版本及 CUDA 12.1+ 运行环境。通过 pip 安装发行版：
 \\begin{lstlisting}
-git clone https://github.com/ZJU-TrustAID/HalluLLM.git
-cd HalluLLM
-python -m pip install -e ".[all]"
+python -m venv .venv && source .venv/bin/activate
+python -m pip install -U vllm
 \\end{lstlisting}
 
-HalluLLM 提供代码调用与在线演示两种功能：代码调用支持命令行与 Python 包，在线演示包含预设回放与实时模型两种模式。
+vLLM 提供命令行服务与 Python 离线推理两种核心入口：命令行适合在线 API 服务与压测，Python 接口适合离线批处理与自定义采样控制。
 
-\\subsection{代码调用功能}
-\\mypara{命令行调用}
-从命令行入口可分别调用检测和缓解方法：
+\\subsection{命令行与压测调用}
+\\mypara{启动服务与单次验证}
+从命令行可一键启动兼容 OpenAI 协议的推理服务并开启自动前缀缓存：
 \\begin{lstlisting}
-hallullm detect --method mtp --model Qwen/Qwen2.5-1.5B-Instruct --prompt "请介绍蓝鲸的食性。" --device auto
-hallullm mitigate --method dola --model Qwen/Qwen2.5-1.5B-Instruct --prompt "请介绍蓝鲸的食性。" --device auto
+vllm serve Qwen/Qwen2.5-7B-Instruct --enable-prefix-caching --gpu-memory-utilization 0.90 --port 8000
+vllm bench serve --model Qwen/Qwen2.5-7B-Instruct --dataset-name sharegpt --num-prompts 200 --request-rate 8
 \\end{lstlisting}
 
-检测命令默认输出 Markdown 报告，以下是一次运行的输出示例：
+压测命令默认输出吞吐与延迟摘要，以下是一次单卡 A100-80GB 的运行输出示例：
 \\begin{lstlisting}
-# Hallucination detection report
-- **risk**: 0.7925
-- **score**: 0.2075
-- **is_hallucinated** (threshold=0.5): True
-| method | signal | level | risk | score |
-| mtp | generation_confidence | response | 0.7925 | 0.2075 |
+============ Serving Benchmark Result ============
+Successful requests:                     200
+Request throughput (req/s):              7.84
+Output token throughput (tok/s):         1412.60
+Mean TTFT (ms):                          68.40
+P99 TTFT (ms):                           194.20
+Mean TPOT (ms):                          18.75
+==================================================
 \\end{lstlisting}
-其中 score 为最低词元概率，risk 为换算风险信号；is_hallucinated 并不能代替事实核验。
+其中 TTFT（Time To First Token）反映预填充排队与计算延迟，TPOT（Time Per Output Token）反映逐词解码速度；单次离线压测指标受输入长度分布影响，不能直接等同于线上长尾 SLA。
 
-除单次调用外，工具包还支持在数据集上进行批量评估，并使用 --checkpoint 与 --resume 保存可恢复进度：
+除单次压测外，还支持按并发梯度批量评测，并使用 --checkpoint 与 --resume 保存可恢复压测记录：
 \\begin{lstlisting}
-hallullm detect benchmark --dataset example.jsonl --method mtp --checkpoint runs/mtp.checkpoint.json --out runs/mtp.json
-\\end{lstlisting}
-
-工具包还提供阈值校准功能，在 validation_risks.jsonl 上确定阈值并在 heldout_risks.jsonl 上评估：
-\\begin{lstlisting}
-hallullm calibrate --scores validation_risks.jsonl --score-name mtp --method threshold --evaluation-scores heldout_risks.jsonl --out runs/mtp-calibration.json
+vllm bench sweep --model Qwen/Qwen2.5-7B-Instruct --rates 2,4,8,16 --checkpoint runs/vllm.ckpt.json --out runs/vllm.json
 \\end{lstlisting}
 
-\\mypara{Python 包调用}
-也可以在 Python 中调用 Detector 与 Mitigator 并保存完整 JSON 报告：
+系统还提供 SLA 阈值校准流程，在验证负载上确定最大安全并发并在独立测试流量上复核 P99 延迟：
 \\begin{lstlisting}
-from hallullm.detection import Detector
-detector = Detector(method="mtp", model="Qwen/Qwen2.5-1.5B-Instruct")
-report = detector.detect("请介绍蓝鲸的食性。")
-report.save("detection_report.json")
-print(report)
+python scripts/calibrate_sla.py --val runs/val_latency.jsonl --target-p99 250 --eval runs/heldout_latency.jsonl
+\\end{lstlisting}
+
+\\mypara{Python 离线推理调用}
+也可以在 Python 中直接调用 LLM 与 SamplingParams 执行离线批处理并保存 JSON 报告：
+\\begin{lstlisting}
+from vllm import LLM, SamplingParams
+llm = LLM(model="Qwen/Qwen2.5-7B-Instruct", enable_prefix_caching=True)
+outputs = llm.generate(["请简要说明 PagedAttention 如何减少显存碎片。"], SamplingParams(temperature=0.0, max_tokens=128))
+print(outputs[0].outputs[0].text)
 \\end{lstlisting}
 终端摘要示例：
 \\begin{lstlisting}
-Detection result 1/1
-Methods: mtp
-Response: 蓝鲸主要以海藻为食。
-Score: 0.2075 | Risk: 0.7925
-Threshold decision: True (threshold 0.5)
+Processed prompts: 100% | 1/1 [00:00<00:00, 3.12 req/s]
+KV cache utilization: 94.8% | Prefix cache hit: 0.0%
 \\end{lstlisting}
 
-\\subsection{在线演示功能}
-完成安装后运行以下命令启动前端在线演示界面（如\\autoref{fig:chapter7-demo} 所示）：
+\\subsection{在线演示与监控面板}
+完成服务启动后可访问内置 Prometheus 指标接口并启动可视化压测看板（如\\autoref{fig:serving-dashboard} 所示）：
 \\begin{lstlisting}
-python web_demo/server.py
+curl -s http://localhost:8000/metrics | grep vllm:gpu_cache_usage_perc
 \\end{lstlisting}
 \\begin{figure}
-\\caption{在线演示界面。}
+\\caption{推理服务显存与延迟监控面板。}
 \\end{figure}
-在线演示提供预设回放和实时模型两种模式。
+看板提供预设回放和实时压测两种模式。
 
-\\subsubsection{环境配置}
-如\\autoref{fig:chapter7-environment} 所示，工作台支持配置计算设备、精度 dtype、随机种子、空闲释放显存与本地/HuggingFace 模型路径，并可点击校验模型。
+\\subsubsection{环境与显存配置}
+如\\autoref{fig:serving-config} 所示，面板支持配置并行度、KV Cache 显存占比、块大小（block\_size=16）与前缀缓存开关。
 \\begin{figure}
-\\caption{环境配置界面。}
-\\end{figure}
-
-\\subsubsection{语义熵检测方法}
-\\mypara{运行语义熵检测}
-输入「请介绍蓝鲸的食性。」，选择语义熵并将样本数设为 4 后开始检测。
-\\mypara{查看检测结果}
-以配套的蓝鲸预设回放为例，五条回答分为三个语义簇，比例为 0.2、0.6、0.2，语义熵约 1.371 比特，归一化风险分数 0.590 超过阈值 0.5。真实模型的聚类与分数应以实际运行结果为准。
-\\begin{figure}
-\\caption{语义熵检测结果界面。}
+\\caption{服务参数与显存配置界面。}
 \\end{figure}
 
-\\subsubsection{上下文感知解码方法}
-\\mypara{运行上下文感知解码}
-固定模型与世界杯上下文，将对比强度 $\\alpha$ 依次设为 0、0.5 和 1.0，比较基线回答与缓解后回答的变化。
-\\mypara{查看缓解结果}
-预设回放展示基线回答「两次」被修正为「三次」，与上下文三个年份一致。
+\\subsubsection{前缀缓存命中对比}
+\\mypara{运行共享系统提示词测试}
+固定 2048 词元系统提示词，连续发送 32 条多轮问答请求并观察缓存命中率。
+\\mypara{查看实测结果}
+在预设回放中，开启自动前缀缓存后平均 TTFT 由 186.4 ms 降至 54.2 ms，KV Cache 命中率达到 78.5%。真实硬件上的加速比应以实际运行结果为准。
 \\begin{figure}
-\\caption{CAD 缓解结果界面。}
+\\caption{前缀缓存开启前后 TTFT 对比。}
+\\end{figure}
+
+\\subsubsection{并发梯度吞吐权衡}
+\\mypara{扫描请求到达率}
+固定模型与输入分布，将请求速率依次设为 2、4、8 和 16 req/s，比较输出吞吐与 P99 TTFT 的变化。
+\\mypara{查看权衡结果}
+预设回放展示速率从 2 增至 8 req/s 时吞吐近线性提升，但超过 12 req/s 后排队延迟显著抬升。
+\\begin{figure}
+\\caption{并发速率与 P99 延迟权衡曲线。}
 \\end{figure}`,
 
   targetText: `\\section{实践与应用}
-将前面的水印方法用于文本生成，需要把嵌入算法接入模型的解码过程，并用对应的检测规则读取生成文本中的信号。本节以 MarkSec 工具包\\cite{li2026marksec}为例，演示带水印文本的生成与检测，采用 KGW 红绿水印演示配置、嵌入、检测与强度对照。
+将前面的前缀树缓存（RadixAttention）用于大模型推理，需要把 KV Cache 组织为可复用的前缀树，并在调度层优先匹配共享前缀的请求。本节以 SGLang 框架为例，演示启动推理服务、发送多轮请求与调整并发参数。
 
-\\subsection{准备模型与水印配置}
-KGW 在每一步采样前调整候选词元分数，运行环境需允许程序读取和修改模型输出分数。首先固定模型、分词器与生成设置，再指定密钥 $K$、绿名单比例 $\\gamma=0.25$、偏置强度 $\\delta=2.0$ 与前缀长度 $h=1$。将配置保存为 kgw-teaching.json，安装运行依赖后即可运行后续 Python 代码；hash_key 为公开示例值，实际部署需另行管理密钥。
+\\subsection{准备模型与启动配置}
+RadixAttention 在请求结束后不会立即释放 KV Cache，而是以基数树（Radix Tree）形态保留在显存中并按 LRU 淘汰。首先准备配置文件 sglang-demo.json，指定模型路径、显存占比 mem\_fraction\_static=0.88 与最大并发数，保存后即可运行后续 Python 代码。
 \\begin{lstlisting}
 {
-  "algorithm_name": "KGW",
-  "backend": "marksec_native_v1",
-  "gamma": 0.25, "delta": 2.0,
-  "hash_key": 15485863,
-  "prefix_length": 1,
-  "z_threshold": 4.0
+  "model_path": "Qwen/Qwen2.5-7B-Instruct",
+  "mem_fraction_static": 0.88,
+  "max_running_requests": 64,
+  "chunked_prefill_size": 4096
 }
 \\end{lstlisting}
 
-\\subsection{在生成过程中嵌入水印}
-带水印生成接口对应\\autoref{eq:kgw_logit} 和\\autoref{fig:kgw_mechanism} 中的生成端。对同一提示词分别调用带水印与无水印接口，得到 $x_w$ 与 $x_0$：
+\\subsection{发送带共享前缀的推理请求}
+推理接口对应前文前缀树匹配机制。对同一段长系统提示词连续发送多轮请求，即可复用已计算的 KV Cache：
 \\begin{lstlisting}
-from transformers import set_seed
-from src.watermark import load_watermark
-
-wm = load_watermark(algorithm_name="KGW", algorithm_config_path="kgw-teaching.json", model=model, tokenizer=tokenizer)
-set_seed(42)
-full_w = wm.generate_watermarked_text(prompt)
-set_seed(42)
-full_0 = wm.generate_unwatermarked_text(prompt)
+import openai
+client = openai.Client(base_url="http://127.0.0.1:30000/v1", api_key="EMPTY")
+resp = client.chat.completions.create(
+    model="Qwen/Qwen2.5-7B-Instruct",
+    messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": "总结要点"}],
+    temperature=0.0,
+)
+print(resp.choices[0].message.content)
 \\end{lstlisting}
-完整实验还应保存生成文本、模型版本、配置与随机种子，不能只凭一次生成判断水印性能。
 
-\\subsection{检测水印并解释结果}
-获得 $x_w$ 与 $x_0$ 后，分别调用检测接口：
-\\begin{lstlisting}
-result_w = wm.detect_watermark(x_w)
-result_0 = wm.detect_watermark(x_0)
-print(result_w)
-print(result_0)
-\\end{lstlisting}
-检测器按\\autoref{eq:kgw_zscore} 计算 $z$ 值。score 为 $z$ 值，num_tokens_scored 为有效词元数，num_green_tokens 为绿名单命中数，is_watermarked 给出阈值判定。示例配置采用阈值 4 展示判定过程；若要在实际应用中控制误报率，需要另取无水印文本校准阈值，并在独立数据上检验。
-
-\\subsection{比较嵌入强度与可检测性}
-完成一次生成与检测后，可以固定提示词集合和其他设置，逐步调整 $\\delta$，重复生成 $x_w$ 与无水印对照 $x_0$。较大的 $\\delta$ 提高可检测性但也改变词语选择，需同时检查回答正确性与自然度。
-
-文本长度提供了另一组对照，可以固定密钥与嵌入强度比较不同续写长度下的检测结果，不能仅凭单个样本的分数高低确定参数优劣。`,
+\\subsection{观察并发与延迟的权衡}
+保持模型、提示词和显存占比不变，依次将并发数设为 4、16、32 和 64，可以看到吞吐量逐步上升，同时首字延迟可能出现波动。单次短请求的响应速度不能代替系统性的长尾延迟与显存稳定性评估，在多租户混合长短输入场景下前缀命中率也会明显变化。`,
 };

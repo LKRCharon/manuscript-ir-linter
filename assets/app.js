@@ -20781,16 +20781,16 @@ function isOutputCodeBlock(text) {
   const clean2 = text.replace(/^```[\w-]*\n?|\n?```$/g, "").trim();
   if (!clean2)
     return false;
-  if (/^(?:git |python |pip |npm |bun |node |hallullm |marksec |marksec-toolkit |marksec-api |curl |cd |from |import |def |class )/m.test(clean2) || /^\s*[a-zA-Z_]\w*\s*=\s*\w+\(/m.test(clean2)) {
+  if (/^(?:git |python |pip |npm |bun |node |vllm |sglang |uv |pytest |curl |cd |from |import |def |class )/m.test(clean2) || /^\s*[a-zA-Z_]\w*\s*=\s*\w+\(/m.test(clean2)) {
     return false;
   }
   if (/"(?:algorithm_name|backend|hash_key)"/.test(clean2))
     return false;
-  return /(?:^#\s+.*report|^\s*-\s*\*\*(?:risk|score)|^\s*(?:Detection result|Mitigation method|Baseline response|Watermarked:|Scrubbed:|Score:|Threshold decision)|\|\s*method\s*\|)/im.test(clean2) || /"(?:z_score|is_watermarked|is_hallucinated|green_fraction|num_scored_tokens|score_kind)"/.test(clean2);
+  return /(?:^#\s+.*report|^\s*-\s*\*\*(?:risk|score)|^\s*(?:Detection result|Mitigation method|Baseline response|Watermarked:|Scrubbed:|Score:|Threshold decision|Processed prompts:|KV cache utilization:)|Serving Benchmark Result|\|\s*method\s*\|)/im.test(clean2) || /"(?:z_score|is_watermarked|is_hallucinated|green_fraction|num_scored_tokens|score_kind)"/.test(clean2);
 }
 function isCliCodeBlock(text) {
   const clean2 = text.replace(/^```[\w-]*\n?|\n?```$/g, "").trim();
-  return /(?:^\s*(?:git clone|pip install|python -m pip|python |hallullm |marksec |manuscript-ir-linter |bun |npm |node )|^\s*--[a-z]+)/m.test(clean2);
+  return /(?:^\s*(?:git clone|pip install|python -m pip|python |vllm |sglang |manuscript-ir-linter |bun |npm |node )|^\s*--[a-z]+)/m.test(clean2);
 }
 function isPythonCodeBlock(text) {
   const clean2 = text.replace(/^```[\w-]*\n?|\n?```$/g, "").trim();
@@ -20826,7 +20826,7 @@ ${text}`;
   if (!isCode && /(?:两种功能|两种调用方式|两种模式|预设回放|实时模型|命令行调用.*Python|CLI.*SDK|dual mode)/i.test(scopeText)) {
     moves.add("dual_entry");
   }
-  if (isCode ? isCliCodeBlock(text) && !/(?:git clone|pip install|web_demo|server\.py|benchmark|calibrate|-g\s+\S+\.ya?ml)/i.test(text) : /(?:命令行调用|命令行入口|CLI\s*调用|终端运行|hallullm detect|hallullm mitigate|marksec-toolkit)/i.test(scopeText)) {
+  if (isCode ? isCliCodeBlock(text) && !/(?:git clone|pip install|web_demo|server\.py|benchmark|calibrate|-g\s+\S+\.ya?ml)/i.test(text) : /(?:命令行调用|命令行入口|CLI\s*调用|终端运行|vllm serve|vllm bench|sglang\.launch_server)/i.test(scopeText)) {
     moves.add("cli_walkthrough");
   }
   if (isCode && isOutputCodeBlock(text) || !isCode && /(?:输出示例|摘要展示|字段.*对应|score.*为|num_tokens_scored|is_watermarked|is_hallucinated|查看.*结果|解释结果)/i.test(scopeText)) {
@@ -22404,148 +22404,130 @@ function analyzeInput(input, options = {}) {
 
 // src/adapt-sample.ts
 var ADAPT_SAMPLE_ZH = {
-  exemplarName: "TrustLLM 第六章 · 实践与应用 (HalluLLM 范本)",
-  targetName: "TrustLLM 第七章 · 实践与应用 (MarkSec 当前稿)",
+  exemplarName: "大模型推理实践 · vLLM 范本 (PagedAttention)",
+  targetName: "大模型推理实践 · SGLang 初稿 (RadixAttention)",
   exemplarText: `\\section{实践与应用}
-前文介绍的幻觉检测与缓解方法，需要结合模型实际生成的回答，才能观察检测信号与推理干预效果。本节以配套的 HalluLLM 工具包\\footnote{\\url{https://github.com/ZJU-TrustAID/HalluLLM}}为例，演示从安装、代码调用到在线演示的完整流程。
+前文介绍的 PagedAttention 分页显存管理与连续批处理调度，需要结合真实推理服务负载，才能观察显存利用率、首字延迟（TTFT）与吞吐收益。本节以开源推理引擎 vLLM\\footnote{\\url{https://github.com/vllm-project/vllm}}为例，演示从环境安装、服务部署、基准压测到交互监控的完整流程。
 
-\\subsection{工具包简介及安装}
-HalluLLM 涵盖白盒检测（MTP、LNTP、词元熵、EigenScore）与黑盒检测（FActScore、P(True)、语义熵、SelfCheck），这些方法对应\\autoref{sec:hallucination-detection} 的介绍；缓解方法包含 DoLa、ITI（见\\autoref{sec:factuality-decoding}）、CAD（见\\autoref{sec:faithfulness-decoding}）与 CoVe。
+\\subsection{引擎简介及安装}
+vLLM 涵盖 PagedAttention 非连续块表管理（对应\\autoref{sec:paged-attention}）、连续批处理调度（见\\autoref{sec:continuous-batching}）与自动前缀缓存（APC，见\\autoref{sec:prefix-caching}），并支持 FP8/AWQ 量化与 OpenAI 兼容接口。
 
-\\mypara{工具包安装}
-工具包需要 Python 3.10 或以上版本。获取源码后安装依赖：
+\\mypara{环境安装}
+工具包需要 Python 3.10 或以上版本及 CUDA 12.1+ 运行环境。通过 pip 安装发行版：
 \\begin{lstlisting}
-git clone https://github.com/ZJU-TrustAID/HalluLLM.git
-cd HalluLLM
-python -m pip install -e ".[all]"
+python -m venv .venv && source .venv/bin/activate
+python -m pip install -U vllm
 \\end{lstlisting}
 
-HalluLLM 提供代码调用与在线演示两种功能：代码调用支持命令行与 Python 包，在线演示包含预设回放与实时模型两种模式。
+vLLM 提供命令行服务与 Python 离线推理两种核心入口：命令行适合在线 API 服务与压测，Python 接口适合离线批处理与自定义采样控制。
 
-\\subsection{代码调用功能}
-\\mypara{命令行调用}
-从命令行入口可分别调用检测和缓解方法：
+\\subsection{命令行与压测调用}
+\\mypara{启动服务与单次验证}
+从命令行可一键启动兼容 OpenAI 协议的推理服务并开启自动前缀缓存：
 \\begin{lstlisting}
-hallullm detect --method mtp --model Qwen/Qwen2.5-1.5B-Instruct --prompt "请介绍蓝鲸的食性。" --device auto
-hallullm mitigate --method dola --model Qwen/Qwen2.5-1.5B-Instruct --prompt "请介绍蓝鲸的食性。" --device auto
+vllm serve Qwen/Qwen2.5-7B-Instruct --enable-prefix-caching --gpu-memory-utilization 0.90 --port 8000
+vllm bench serve --model Qwen/Qwen2.5-7B-Instruct --dataset-name sharegpt --num-prompts 200 --request-rate 8
 \\end{lstlisting}
 
-检测命令默认输出 Markdown 报告，以下是一次运行的输出示例：
+压测命令默认输出吞吐与延迟摘要，以下是一次单卡 A100-80GB 的运行输出示例：
 \\begin{lstlisting}
-# Hallucination detection report
-- **risk**: 0.7925
-- **score**: 0.2075
-- **is_hallucinated** (threshold=0.5): True
-| method | signal | level | risk | score |
-| mtp | generation_confidence | response | 0.7925 | 0.2075 |
+============ Serving Benchmark Result ============
+Successful requests:                     200
+Request throughput (req/s):              7.84
+Output token throughput (tok/s):         1412.60
+Mean TTFT (ms):                          68.40
+P99 TTFT (ms):                           194.20
+Mean TPOT (ms):                          18.75
+==================================================
 \\end{lstlisting}
-其中 score 为最低词元概率，risk 为换算风险信号；is_hallucinated 并不能代替事实核验。
+其中 TTFT（Time To First Token）反映预填充排队与计算延迟，TPOT（Time Per Output Token）反映逐词解码速度；单次离线压测指标受输入长度分布影响，不能直接等同于线上长尾 SLA。
 
-除单次调用外，工具包还支持在数据集上进行批量评估，并使用 --checkpoint 与 --resume 保存可恢复进度：
+除单次压测外，还支持按并发梯度批量评测，并使用 --checkpoint 与 --resume 保存可恢复压测记录：
 \\begin{lstlisting}
-hallullm detect benchmark --dataset example.jsonl --method mtp --checkpoint runs/mtp.checkpoint.json --out runs/mtp.json
-\\end{lstlisting}
-
-工具包还提供阈值校准功能，在 validation_risks.jsonl 上确定阈值并在 heldout_risks.jsonl 上评估：
-\\begin{lstlisting}
-hallullm calibrate --scores validation_risks.jsonl --score-name mtp --method threshold --evaluation-scores heldout_risks.jsonl --out runs/mtp-calibration.json
+vllm bench sweep --model Qwen/Qwen2.5-7B-Instruct --rates 2,4,8,16 --checkpoint runs/vllm.ckpt.json --out runs/vllm.json
 \\end{lstlisting}
 
-\\mypara{Python 包调用}
-也可以在 Python 中调用 Detector 与 Mitigator 并保存完整 JSON 报告：
+系统还提供 SLA 阈值校准流程，在验证负载上确定最大安全并发并在独立测试流量上复核 P99 延迟：
 \\begin{lstlisting}
-from hallullm.detection import Detector
-detector = Detector(method="mtp", model="Qwen/Qwen2.5-1.5B-Instruct")
-report = detector.detect("请介绍蓝鲸的食性。")
-report.save("detection_report.json")
-print(report)
+python scripts/calibrate_sla.py --val runs/val_latency.jsonl --target-p99 250 --eval runs/heldout_latency.jsonl
+\\end{lstlisting}
+
+\\mypara{Python 离线推理调用}
+也可以在 Python 中直接调用 LLM 与 SamplingParams 执行离线批处理并保存 JSON 报告：
+\\begin{lstlisting}
+from vllm import LLM, SamplingParams
+llm = LLM(model="Qwen/Qwen2.5-7B-Instruct", enable_prefix_caching=True)
+outputs = llm.generate(["请简要说明 PagedAttention 如何减少显存碎片。"], SamplingParams(temperature=0.0, max_tokens=128))
+print(outputs[0].outputs[0].text)
 \\end{lstlisting}
 终端摘要示例：
 \\begin{lstlisting}
-Detection result 1/1
-Methods: mtp
-Response: 蓝鲸主要以海藻为食。
-Score: 0.2075 | Risk: 0.7925
-Threshold decision: True (threshold 0.5)
+Processed prompts: 100% | 1/1 [00:00<00:00, 3.12 req/s]
+KV cache utilization: 94.8% | Prefix cache hit: 0.0%
 \\end{lstlisting}
 
-\\subsection{在线演示功能}
-完成安装后运行以下命令启动前端在线演示界面（如\\autoref{fig:chapter7-demo} 所示）：
+\\subsection{在线演示与监控面板}
+完成服务启动后可访问内置 Prometheus 指标接口并启动可视化压测看板（如\\autoref{fig:serving-dashboard} 所示）：
 \\begin{lstlisting}
-python web_demo/server.py
+curl -s http://localhost:8000/metrics | grep vllm:gpu_cache_usage_perc
 \\end{lstlisting}
 \\begin{figure}
-\\caption{在线演示界面。}
+\\caption{推理服务显存与延迟监控面板。}
 \\end{figure}
-在线演示提供预设回放和实时模型两种模式。
+看板提供预设回放和实时压测两种模式。
 
-\\subsubsection{环境配置}
-如\\autoref{fig:chapter7-environment} 所示，工作台支持配置计算设备、精度 dtype、随机种子、空闲释放显存与本地/HuggingFace 模型路径，并可点击校验模型。
+\\subsubsection{环境与显存配置}
+如\\autoref{fig:serving-config} 所示，面板支持配置并行度、KV Cache 显存占比、块大小（block_size=16）与前缀缓存开关。
 \\begin{figure}
-\\caption{环境配置界面。}
-\\end{figure}
-
-\\subsubsection{语义熵检测方法}
-\\mypara{运行语义熵检测}
-输入「请介绍蓝鲸的食性。」，选择语义熵并将样本数设为 4 后开始检测。
-\\mypara{查看检测结果}
-以配套的蓝鲸预设回放为例，五条回答分为三个语义簇，比例为 0.2、0.6、0.2，语义熵约 1.371 比特，归一化风险分数 0.590 超过阈值 0.5。真实模型的聚类与分数应以实际运行结果为准。
-\\begin{figure}
-\\caption{语义熵检测结果界面。}
+\\caption{服务参数与显存配置界面。}
 \\end{figure}
 
-\\subsubsection{上下文感知解码方法}
-\\mypara{运行上下文感知解码}
-固定模型与世界杯上下文，将对比强度 $\\alpha$ 依次设为 0、0.5 和 1.0，比较基线回答与缓解后回答的变化。
-\\mypara{查看缓解结果}
-预设回放展示基线回答「两次」被修正为「三次」，与上下文三个年份一致。
+\\subsubsection{前缀缓存命中对比}
+\\mypara{运行共享系统提示词测试}
+固定 2048 词元系统提示词，连续发送 32 条多轮问答请求并观察缓存命中率。
+\\mypara{查看实测结果}
+在预设回放中，开启自动前缀缓存后平均 TTFT 由 186.4 ms 降至 54.2 ms，KV Cache 命中率达到 78.5%。真实硬件上的加速比应以实际运行结果为准。
 \\begin{figure}
-\\caption{CAD 缓解结果界面。}
+\\caption{前缀缓存开启前后 TTFT 对比。}
+\\end{figure}
+
+\\subsubsection{并发梯度吞吐权衡}
+\\mypara{扫描请求到达率}
+固定模型与输入分布，将请求速率依次设为 2、4、8 和 16 req/s，比较输出吞吐与 P99 TTFT 的变化。
+\\mypara{查看权衡结果}
+预设回放展示速率从 2 增至 8 req/s 时吞吐近线性提升，但超过 12 req/s 后排队延迟显著抬升。
+\\begin{figure}
+\\caption{并发速率与 P99 延迟权衡曲线。}
 \\end{figure}`,
   targetText: `\\section{实践与应用}
-将前面的水印方法用于文本生成，需要把嵌入算法接入模型的解码过程，并用对应的检测规则读取生成文本中的信号。本节以 MarkSec 工具包\\cite{li2026marksec}为例，演示带水印文本的生成与检测，采用 KGW 红绿水印演示配置、嵌入、检测与强度对照。
+将前面的前缀树缓存（RadixAttention）用于大模型推理，需要把 KV Cache 组织为可复用的前缀树，并在调度层优先匹配共享前缀的请求。本节以 SGLang 框架为例，演示启动推理服务、发送多轮请求与调整并发参数。
 
-\\subsection{准备模型与水印配置}
-KGW 在每一步采样前调整候选词元分数，运行环境需允许程序读取和修改模型输出分数。首先固定模型、分词器与生成设置，再指定密钥 $K$、绿名单比例 $\\gamma=0.25$、偏置强度 $\\delta=2.0$ 与前缀长度 $h=1$。将配置保存为 kgw-teaching.json，安装运行依赖后即可运行后续 Python 代码；hash_key 为公开示例值，实际部署需另行管理密钥。
+\\subsection{准备模型与启动配置}
+RadixAttention 在请求结束后不会立即释放 KV Cache，而是以基数树（Radix Tree）形态保留在显存中并按 LRU 淘汰。首先准备配置文件 sglang-demo.json，指定模型路径、显存占比 mem_fraction_static=0.88 与最大并发数，保存后即可运行后续 Python 代码。
 \\begin{lstlisting}
 {
-  "algorithm_name": "KGW",
-  "backend": "marksec_native_v1",
-  "gamma": 0.25, "delta": 2.0,
-  "hash_key": 15485863,
-  "prefix_length": 1,
-  "z_threshold": 4.0
+  "model_path": "Qwen/Qwen2.5-7B-Instruct",
+  "mem_fraction_static": 0.88,
+  "max_running_requests": 64,
+  "chunked_prefill_size": 4096
 }
 \\end{lstlisting}
 
-\\subsection{在生成过程中嵌入水印}
-带水印生成接口对应\\autoref{eq:kgw_logit} 和\\autoref{fig:kgw_mechanism} 中的生成端。对同一提示词分别调用带水印与无水印接口，得到 $x_w$ 与 $x_0$：
+\\subsection{发送带共享前缀的推理请求}
+推理接口对应前文前缀树匹配机制。对同一段长系统提示词连续发送多轮请求，即可复用已计算的 KV Cache：
 \\begin{lstlisting}
-from transformers import set_seed
-from src.watermark import load_watermark
-
-wm = load_watermark(algorithm_name="KGW", algorithm_config_path="kgw-teaching.json", model=model, tokenizer=tokenizer)
-set_seed(42)
-full_w = wm.generate_watermarked_text(prompt)
-set_seed(42)
-full_0 = wm.generate_unwatermarked_text(prompt)
+import openai
+client = openai.Client(base_url="http://127.0.0.1:30000/v1", api_key="EMPTY")
+resp = client.chat.completions.create(
+    model="Qwen/Qwen2.5-7B-Instruct",
+    messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": "总结要点"}],
+    temperature=0.0,
+)
+print(resp.choices[0].message.content)
 \\end{lstlisting}
-完整实验还应保存生成文本、模型版本、配置与随机种子，不能只凭一次生成判断水印性能。
 
-\\subsection{检测水印并解释结果}
-获得 $x_w$ 与 $x_0$ 后，分别调用检测接口：
-\\begin{lstlisting}
-result_w = wm.detect_watermark(x_w)
-result_0 = wm.detect_watermark(x_0)
-print(result_w)
-print(result_0)
-\\end{lstlisting}
-检测器按\\autoref{eq:kgw_zscore} 计算 $z$ 值。score 为 $z$ 值，num_tokens_scored 为有效词元数，num_green_tokens 为绿名单命中数，is_watermarked 给出阈值判定。示例配置采用阈值 4 展示判定过程；若要在实际应用中控制误报率，需要另取无水印文本校准阈值，并在独立数据上检验。
-
-\\subsection{比较嵌入强度与可检测性}
-完成一次生成与检测后，可以固定提示词集合和其他设置，逐步调整 $\\delta$，重复生成 $x_w$ 与无水印对照 $x_0$。较大的 $\\delta$ 提高可检测性但也改变词语选择，需同时检查回答正确性与自然度。
-
-文本长度提供了另一组对照，可以固定密钥与嵌入强度比较不同续写长度下的检测结果，不能仅凭单个样本的分数高低确定参数优劣。`
+\\subsection{观察并发与延迟的权衡}
+保持模型、提示词和显存占比不变，依次将并发数设为 4、16、32 和 64，可以看到吞吐量逐步上升，同时首字延迟可能出现波动。单次短请求的响应速度不能代替系统性的长尾延迟与显存稳定性评估，在多租户混合长短输入场景下前缀命中率也会明显变化。`
 };
 
 // src/deep-sample.ts
@@ -22553,17 +22535,17 @@ var DEEP_AUDIT_SAMPLE_ZH = {
   schema_version: "0.1.0",
   kind: "mil_deep_logic_audit",
   mode: "adapt",
-  generated_by: "MIL Deep Semantic Protocol (MCP + Skill 示例 · TrustLLM Ch.6 vs Ch.7)",
-  document_title: "TrustLLM 第七章 · 实践与应用 (MarkSec 原稿)",
-  exemplar_title: "TrustLLM 第六章 · 实践与应用 (HalluLLM 范本)",
-  summary: "相比第六章范本完整的「理论回指 → 安装与多入口 → 单次调用+实测输出+字段解读 → 批量评测/校准 → 交互工作台+可复现案例 → 参数梯度权衡 → 安全边界」闭环，第七章原稿目前只完成了单一 Python 片段与 KGW 强度定性讨论，存在 4 处纯规则无法察觉的深层逻辑断层：缺少实测输出验证闭环、未区分预设回放与实时模型的复现边界、未将 MarkSec 支持的多类水印/擦除方法回指前文理论小节、以及将单次 δ 调参混同为系统性质量-鲁棒性评估。",
-  overall_logic_score: 52,
+  generated_by: "MIL Deep Semantic Protocol (MCP + Skill 示例 · vLLM 范本 vs SGLang 初稿)",
+  document_title: "大模型推理实践 · SGLang 初稿 (RadixAttention)",
+  exemplar_title: "大模型推理实践 · vLLM 范本 (PagedAttention)",
+  summary: "相比 vLLM 范本完整的「理论回指 → 安装与多入口 → 单次调用+实测输出+字段解读 → 批量压测/SLA 校准 → 监控面板+可复现案例 → 并发梯度权衡 → 边界声明」闭环，SGLang 初稿目前只完成了单一 JSON 配置与一段 OpenAI 客户端调用，存在 4 处纯规则难以察觉的深层逻辑断层：缺少实测吞吐/TTFT 输出闭环、未将结构化解码与前缀树 LRU 淘汰机制回指前文理论小节、未说明 SLA 延迟阈值校准流程、以及将单次并发数调整混同为系统性吞吐-延迟评估。",
+  overall_logic_score: 54,
   discourse_units: [
     {
       id: "E1",
       doc: "exemplar",
       section: "实践与应用 · 导语",
-      text: "前文介绍的幻觉检测与缓解方法，需要结合模型实际生成的回答，才能观察检测信号与推理干预效果。",
+      text: "前文介绍的 PagedAttention 分页显存管理与连续批处理调度，需要结合真实推理服务负载，才能观察显存利用率、首字延迟（TTFT）与吞吐收益。",
       role: "motivation",
       implicit: false
     },
@@ -22571,31 +22553,31 @@ var DEEP_AUDIT_SAMPLE_ZH = {
       id: "E2",
       doc: "exemplar",
       section: "实践与应用 · 导语",
-      text: "本节以配套的 HalluLLM 工具包 (https://github.com/ZJU-TrustAID/HalluLLM) 为例，演示从安装、代码调用到在线演示的完整流程。",
+      text: "本节以开源推理引擎 vLLM (https://github.com/vllm-project/vllm) 为例，演示从环境安装、服务部署、基准压测到交互监控的完整流程。",
       role: "motivation",
       supports: ["E1"]
     },
     {
       id: "E3",
       doc: "exemplar",
-      section: "工具包简介及安装",
-      text: "HalluLLM 涵盖白盒检测（MTP、LNTP、词元熵、EigenScore）与黑盒检测（FActScore、P(True)、语义熵、SelfCheck），对应前文检测小节；缓解方法包含 DoLa、ITI、CAD 与 CoVe。",
+      section: "引擎简介及安装",
+      text: "vLLM 涵盖 PagedAttention 非连续块表管理、连续批处理调度与自动前缀缓存（APC），并支持 FP8/AWQ 量化与 OpenAI 兼容接口。",
       role: "mechanism",
       supports: ["E2"]
     },
     {
       id: "E4",
       doc: "exemplar",
-      section: "代码调用 · 命令行与实测输出",
-      text: "从命令行入口可分别调用检测和缓解方法，检测命令默认输出 Markdown 报告并给出一次运行的真实输出示例。",
+      section: "命令行与压测调用",
+      text: "从命令行可一键启动兼容 OpenAI 协议的推理服务并运行压测，给出一次单卡 A100-80GB 的真实吞吐与延迟输出摘要。",
       role: "procedure",
       supports: ["E3"]
     },
     {
       id: "E5",
       doc: "exemplar",
-      section: "代码调用 · 命令行与实测输出",
-      text: "其中 score 为最低词元概率，risk 为换算风险信号；is_hallucinated 并不能代替事实核验。",
+      section: "命令行与压测调用",
+      text: "其中 TTFT 反映预填充排队与计算延迟，TPOT 反映逐词解码速度；单次离线压测指标不能直接等同于线上长尾 SLA。",
       role: "interpretation",
       implicit: true,
       supports: ["E4"]
@@ -22603,32 +22585,32 @@ var DEEP_AUDIT_SAMPLE_ZH = {
     {
       id: "E6",
       doc: "exemplar",
-      section: "代码调用 · 批量评估与阈值校准",
-      text: "工具包支持在数据集上批量评估（--checkpoint / --resume），并在 validation_risks.jsonl 上确定阈值后再于 heldout_risks.jsonl 上独立评估。",
+      section: "批量压测与 SLA 阈值校准",
+      text: "支持按并发梯度批量评测（--checkpoint / --resume），并在验证负载上校准最大安全并发后再于独立测试流量上复核 P99 延迟。",
       role: "procedure",
       supports: ["E5"]
     },
     {
       id: "E7",
       doc: "exemplar",
-      section: "在线演示功能 · 蓝鲸案例",
-      text: "以配套的蓝鲸预设回放为例，五条回答分为三个语义簇（0.2、0.6、0.2），语义熵约 1.371 比特，归一化风险分数 0.590 超过阈值 0.5。",
+      section: "在线演示与监控面板 · 前缀缓存对比",
+      text: "在预设回放中，开启自动前缀缓存后平均 TTFT 由 186.4 ms 降至 54.2 ms，KV Cache 命中率达到 78.5%。",
       role: "evidence",
       supports: ["E3"]
     },
     {
       id: "E8",
       doc: "exemplar",
-      section: "在线演示功能 · 蓝鲸案例",
-      text: "真实模型的聚类与分数应以实际运行结果为准。",
+      section: "在线演示与监控面板 · 前缀缓存对比",
+      text: "真实硬件上的加速比应以实际运行结果为准。",
       role: "caveat",
       supports: ["E7"]
     },
     {
       id: "E9",
       doc: "exemplar",
-      section: "在线演示功能 · CAD 强度对比",
-      text: "固定模型与世界杯上下文，将对比强度 α 依次设为 0、0.5 和 1.0，预设回放展示基线回答「两次」被修正为「三次」，与上下文三个年份一致。",
+      section: "在线演示与监控面板 · 并发梯度权衡",
+      text: "固定模型与输入分布，将请求速率依次设为 2、4、8 和 16 req/s，速率超过 12 req/s 后排队延迟显著抬升。",
       role: "comparison",
       supports: ["E3"]
     },
@@ -22636,53 +22618,53 @@ var DEEP_AUDIT_SAMPLE_ZH = {
       id: "T1",
       doc: "target",
       section: "实践与应用 · 导语",
-      text: "将前面的水印方法用于文本生成，需要把嵌入算法接入模型的解码过程，并用对应的检测规则读取生成文本中的信号。",
+      text: "将前面的前缀树缓存（RadixAttention）用于大模型推理，需要把 KV Cache 组织为可复用的前缀树，并在调度层优先匹配共享前缀的请求。",
       role: "motivation",
       implicit: true,
-      weakness: "隐含了「只需一个最小生成-检测脚本即可代表实践应用」的前提，未预告工具包的安装、CLI、批量评测与擦除对照完整路径。"
+      weakness: "隐含了「只需一个最小客户端请求脚本即可代表实践应用」的前提，未预告环境安装、服务启动 CLI、压测与监控完整路径。"
     },
     {
       id: "T2",
       doc: "target",
       section: "实践与应用 · 导语",
-      text: "本节以 MarkSec 工具包为例，演示带水印文本的生成与检测，采用 KGW 红绿水印演示配置、嵌入、检测与强度对照。",
+      text: "本节以 SGLang 框架为例，演示启动推理服务、发送多轮请求与调整并发参数。",
       role: "motivation",
       supports: ["T1"],
-      weakness: "未说明 MarkSec 除 KGW 外还覆盖无偏水印（UW/DiPmark）与擦除评估，导致工具包全景与前文 7.2–7.4 脱节。"
+      weakness: "未说明 SGLang 除 RadixAttention 外还覆盖压缩有限状态机（结构化输出）与分块预填充，导致框架全景与前文理论脱节。"
     },
     {
       id: "T3",
       doc: "target",
-      section: "准备模型与水印配置",
-      text: "KGW 在每一步采样前调整候选词元的分数，因此需要访问模型的 logits 与词表映射，并保存包含 gamma、delta、z_threshold 的 JSON 配置。",
+      section: "准备模型与启动配置",
+      text: "RadixAttention 在请求结束后以基数树形态保留 KV Cache 并按 LRU 淘汰，保存包含 mem_fraction_static 与 max_running_requests 的 JSON 配置。",
       role: "mechanism",
       supports: ["T2"],
-      weakness: "直接跳入配置文件编写，缺少 Python 版本要求、源码安装与设备/显存前置条件。"
+      weakness: "直接跳入配置文件编写，缺少 Python / CUDA 版本要求、pip 安装命令与服务端启动命令。"
     },
     {
       id: "T4",
       doc: "target",
-      section: "生成与检测带水印文本",
-      text: "配置就绪后，通过 load_watermark 加载算法实例，调用 generate_watermarked_text 与 detect_watermark 完成生成与检测。",
+      section: "发送带共享前缀的推理请求",
+      text: "通过 OpenAI 兼容客户端向本地 30000 端口连续发送带共享系统提示词的请求，复用已计算的 KV Cache。",
       role: "procedure",
       supports: ["T3"],
-      weakness: "代码贴出后直接结束，既没有真实的终端/JSON 输出样例，也没有逐字段解释 z_score、num_tokens_scored 与阈值判定关系。"
+      weakness: "代码贴出后直接结束，既没有真实的终端/压测输出样例，也没有逐字段解释 TTFT、cache_hit_rate 与吞吐指标。"
     },
     {
       id: "T5",
       doc: "target",
-      section: "观察嵌入强度与可检测性的权衡",
-      text: "保持提示词、模型和 γ=0.5 不变，依次将偏置强度 δ 设为 0、0.5、1.0 和 2.0，可以看到检测分数逐步上升，同时语言流畅度可能出现波动。",
+      section: "观察并发与延迟的权衡",
+      text: "保持模型、提示词和显存占比不变，依次将并发数设为 4、16、32 和 64，可以看到吞吐量逐步上升，同时首字延迟可能出现波动。",
       role: "comparison",
       implicit: true,
       supports: ["T4"],
-      weakness: "声称「可以看到检测分数逐步上升」却未给出任何实测 z_score / p_value 数值对照，属于无实证支撑的推演跳步。"
+      weakness: "声称「可以看到吞吐量逐步上升」却未给出任何实测 tok/s 或 P99 TTFT 数值对照，属于无实证支撑的推演跳步。"
     },
     {
       id: "T6",
       doc: "target",
-      section: "观察嵌入强度与可检测性的权衡",
-      text: "单个样本的检测分数不能代替系统性的鲁棒性与质量评估，且短文本或强改写会削弱统计信号。",
+      section: "观察并发与延迟的权衡",
+      text: "单次短请求的响应速度不能代替系统性的长尾延迟与显存稳定性评估，在多租户混合长短输入场景下前缀命中率也会明显变化。",
       role: "caveat",
       supports: ["T5"]
     }
@@ -22692,294 +22674,240 @@ var DEEP_AUDIT_SAMPLE_ZH = {
       id: "SG-1",
       severity: "error",
       category: "unsupported_leap",
-      title: "「可以看到检测分数逐步上升」缺乏实测输出与数值证据",
-      location: "观察嵌入强度与可检测性的权衡",
+      title: "「可以看到吞吐量逐步上升」缺乏实测输出与数值证据",
+      location: "观察并发与延迟的权衡",
       unit_ids: ["T4", "T5"],
-      quote: "依次将偏置强度 δ 设为 0、0.5、1.0 和 2.0，可以看到检测分数逐步上升",
-      explanation: "虽然文字形式上完成了「参数梯度对比」动作，但整节没有任何一次真实运行输出或具体 z_score / p_value 数值，读者无法验证公式与代码输出之间的对应关系。",
-      fix_suggestion: "紧跟调用代码插入一次真实 JSON/终端输出片段（如 MarkSec 实测 z_score、green_fraction、num_scored_tokens），并用 1-2 句逐字段回指前文公式。"
+      quote: "依次将并发数设为 4、16、32 和 64，可以看到吞吐量逐步上升",
+      explanation: "虽然文字形式上完成了「并发梯度对比」动作，但整节没有任何一次真实压测输出或具体 tok/s、TTFT 数值，读者无法验证 RadixAttention 前缀复用与延迟下降之间的对应关系。",
+      fix_suggestion: "紧跟调用代码插入一次真实压测终端输出片段（包含 throughput、mean_ttft_ms、cache_hit_rate），并用 1-2 句逐字段解释其与前文前缀树机制的对应关系。"
     },
     {
       id: "SG-2",
       severity: "error",
       category: "exemplar_depth_gap",
-      title: "工具包能力覆盖与前文理论章节（7.2 / 7.3 / 7.4）断裂",
+      title: "框架能力全景与前文理论小节回指断裂",
       location: "实践与应用 · 导语",
       unit_ids: ["T2", "E3"],
-      quote: "采用 KGW 红绿水印演示配置、嵌入、检测与强度对照。",
-      explanation: "第六章范本先用一段方法全景矩阵把白盒/黑盒检测与四类缓解方法逐一回指到前文各小节，再展开具体演示；第七章原稿只提 KGW，使 7.3 无偏水印（UW/DiPmark）与 7.4 水印擦除攻击在实践节完全隐身。",
-      fix_suggestion: "在导语后新增「工具包简介及安装」小节，列出 MarkSec 支持的打分阶段水印、概率重加权水印及擦除/评测模块，并用 \\autoref 回指 7.2、7.3、7.4。"
+      quote: "本节以 SGLang 框架为例，演示启动推理服务、发送多轮请求与调整并发参数。",
+      explanation: "vLLM 范本先用一段能力全景把 PagedAttention、连续批处理与自动前缀缓存逐一回指到前文各小节，再展开具体演示；SGLang 初稿只提 RadixAttention，使分块预填充与结构化解码在实践节隐身。",
+      fix_suggestion: "在导语后新增「引擎简介及安装」小节，列出 SGLang 支持的 RadixAttention、Chunked Prefill 与结构化输出模块，并用 \\autoref 回指前文对应小节。"
     },
     {
       id: "SG-3",
       severity: "warning",
       category: "unstated_assumption",
-      title: "隐含了「固定单阈值即可推广到任意文本长度与模型」的前提",
-      location: "准备模型与水印配置",
+      title: "隐含了「固定显存占比与并发上限即可适配任意负载」的前提",
+      location: "准备模型与启动配置",
       unit_ids: ["T3", "E6"],
-      quote: "保存包含 gamma、delta、z_threshold 的 JSON 配置。",
-      explanation: "固定写入 z_threshold 却未像第六章那样说明如何在无水印验证集上校准目标误报率（FPR）对应的阈值，容易让读者误以为默认阈值在所有模型与长度下通用。",
-      fix_suggestion: "补充「批量评测与阈值校准」小节，说明基于验证集无水印样本确定阈值并在独立测试集上计算检出率与质量约束攻击成功率（QSR）的流程。"
+      quote: "指定模型路径、显存占比 mem_fraction_static=0.88 与最大并发数",
+      explanation: "直接写入静态配置却未像范本那样说明如何在验证负载上校准目标 P99 延迟对应的最大安全并发，容易让读者误以为默认参数在所有序列长度分布下通用。",
+      fix_suggestion: "补充「批量压测与 SLA 阈值校准」小节，说明基于验证流量确定安全并发上限并在独立测试集上复核 P99 TTFT 与显存占用。"
     },
     {
       id: "SG-4",
       severity: "warning",
       category: "scope_shift",
-      title: "缺少「命令行 / Python / 交互工作台」分层入口与可复现回放说明",
+      title: "缺少「服务端 CLI / 压测 / 监控面板」分层入口",
       location: "全节结构",
       unit_ids: ["T1", "E4", "E7"],
-      explanation: "第六章将实践分为「代码调用（CLI + Python + 批量/校准）」与「在线交互工作台（预设回放 vs 实时模型）」两级入口，兼顾无 GPU 读者与工程复现；第七章仅给出一段 Python 脚本，无 GPU 读者无法复现。",
-      fix_suggestion: "参照第六章拆分结构：先给 CLI（marksec-toolkit generate/detect/scrub）与 Python 接口，再补充交互工作台与预设回放案例（并提醒真实模型结果以实际运行为准）。"
+      explanation: "vLLM 范本将实践拆分为「命令行服务与压测 + Python 离线推理 + 监控面板回放」三级入口；SGLang 初稿只贴了客户端调用，连服务端启动命令都未给出。",
+      fix_suggestion: "补充 `python -m sglang.launch_server` 服务端启动命令、`bench_serving` 压测命令以及监控指标采集示例。"
     }
   ],
   adaptation_arc: [
     {
-      stage: "1. 理论桥接与方法全景回指",
-      exemplar_pattern: "交代配套仓库链接，列表式映射工具包方法到前文各理论小节（\\autoref）",
+      stage: "1. 理论桥接与框架能力全景回指",
+      exemplar_pattern: "交代开源仓库链接，列表式映射核心特性到前文各理论小节（\\autoref）",
       target_status: "shallow",
-      rewrite_instruction: "补齐 MarkSec 仓库说明与方法全景，明确回指 7.2（KGW）、7.3（UW/DiPmark）、7.4（擦除与 QSR）。"
+      rewrite_instruction: "补齐 SGLang 仓库链接与能力全景，明确回指 RadixAttention、Chunked Prefill 与结构化解码。"
     },
     {
       stage: "2. 环境依赖与多入口总览",
-      exemplar_pattern: "交代 Python 版本、clone/install 命令，区分 CLI / Python / Web 演示入口",
+      exemplar_pattern: "交代 Python/CUDA 版本、安装命令，区分服务端 CLI、压测与 Python SDK",
       target_status: "missing",
-      rewrite_instruction: "增加可复制执行的安装命令块，并清晰区分命令行工具、批量配置脚本、Python SDK 与 Web 演示服务。"
+      rewrite_instruction: "增加可复制执行的安装与 `launch_server` 命令块，并清晰区分在线服务、批量压测与客户端调用入口。"
     },
     {
       stage: "3. 单次调用 → 真实输出 → 逐字段解读",
-      exemplar_pattern: "每段核心调用紧跟真实输出块，逐字段解释并附防误读边界句",
+      exemplar_pattern: "核心调用紧跟真实输出块，逐字段解释并附防误读边界句",
       target_status: "shallow",
-      rewrite_instruction: "在生成/检测/擦除命令后贴入 MarkSec 真实 JSON 摘要，逐字段解释 z_score / score_value / is_watermarked。"
+      rewrite_instruction: "在压测命令后贴入真实吞吐与 TTFT 摘要，逐字段解释 `output_throughput`、`mean_ttft_ms` 与 `cache_hit_rate`。"
     },
     {
-      stage: "4. 批量数据集评测与阈值校准",
-      exemplar_pattern: "给出批量配置/续跑命令及验证集校准 → 测试集独立评估流程",
+      stage: "4. 批量梯度压测与 SLA 阈值校准",
+      exemplar_pattern: "给出多速率续跑压测命令及验证集校准 → 测试集复核流程",
       target_status: "missing",
-      rewrite_instruction: "补充 marksec -g configs/general.yaml -c ... 批量评测入口及基于无水印验证集控制误报率的阈值校准说明。"
+      rewrite_instruction: "补充多并发梯度压测入口及基于验证流量约束 P99 延迟的并发阈值校准说明。"
     },
     {
-      stage: "5. 交互工作台与具体案例拆解",
-      exemplar_pattern: "启动 Web 演示，展示配置截图与固定样例的「操作 → 数值拆解 → 参数梯度对比」",
+      stage: "5. 监控面板与前缀命中案例拆解",
+      exemplar_pattern: "展示固定共享前缀样例的「操作 → 数值拆解 → 并发梯度对比」",
       target_status: "missing",
-      rewrite_instruction: "补充 MarkSec Web 演示（预设回放 + 实时模型）及蓝鲸样例在 KGW（擦除前后 z_score 变化）与 UW 下的具体数值拆解。"
+      rewrite_instruction: "补充共享系统提示词在开启/关闭前缀缓存下的实测 TTFT 与命中率对比数据。"
     }
   ],
   paragraph_rewrites: [
     {
-      target_section: "生成与检测带水印文本（补齐输出与解读闭环）",
-      diagnosis: "原稿贴完代码即结束，缺少真实终端输出块及字段含义解读。",
-      draft_before: "配置就绪后，通过 load_watermark 加载算法实例，调用 generate_watermarked_text 与 detect_watermark 完成生成与检测。",
-      suggested_after: "运行 `marksec-toolkit generate` 与 `marksec-toolkit detect` 后，终端返回结构化检测摘要（包含 `z_score`、`green_fraction`、`num_scored_tokens` 与 `is_watermarked`）。其中 `z_score` 对应前文红绿词表比例检验统计量，仅当有效计分词元数足够且统计量超过校准阈值时才判为带水印；单次高分反映统计偏离显著，但不能单独作为绝对归属证明。",
+      target_section: "发送带共享前缀的推理请求（补齐输出与解读闭环）",
+      diagnosis: "原稿贴完客户端代码即结束，缺少服务端启动与真实压测输出解读。",
+      draft_before: "通过 OpenAI 兼容客户端向本地 30000 端口连续发送带共享系统提示词的请求，复用已计算的 KV Cache。",
+      suggested_after: "使用 `python -m sglang.launch_server` 启动服务并运行 `bench_serving` 后，终端返回结构化吞吐与延迟摘要（包含 `output_throughput`、`mean_ttft_ms`、`p99_ttft_ms` 与 `cache_hit_rate`）。其中 `cache_hit_rate` 反映基数树前缀复用的比例，高命中率可显著缩短预填充阶段耗时；但单次合成负载指标不能直接等同于线上多租户长尾 SLA。",
       factual_checks_needed: [
-        "核对 MarkSec 实际安装后的 CLI 子命令名与参数名（如 marksec-toolkit generate / detect / scrub）",
-        "粘贴一条实际运行的真实 JSON 输出片段（避免手编 z_score 数值）"
+        "核对所用 SGLang 版本下 `sglang.launch_server` 与 `sglang.bench_serving` 的精确 CLI 参数名",
+        "粘贴一条实际 GPU 运行的真实压测输出片段（避免手编吞吐与延迟数值）"
       ]
     },
     {
-      target_section: "观察嵌入强度与可检测性的权衡（补齐实测对比）",
-      diagnosis: "原稿仅定性描述 δ 增大后分数上升，缺少具体样本上的实测前后对照与擦除对比。",
-      draft_before: "保持提示词、模型和 γ=0.5 不变，依次将偏置强度 δ 设为 0、0.5、1.0 和 2.0，可以看到检测分数逐步上升，同时语言流畅度可能出现波动。",
-      suggested_after: "固定提示词与基础模型，在配套预设回放样例上对比嵌入与擦除前后的检测统计量：在 KGW 设置下，未受攻击时 `z_score` 为 5.0932（明显高于阈值），经大语言模型改写擦除后下降至 1.6733；进一步沿 δ 梯度扫描时，可同步观察检出统计量上升与文本重复度/流畅度变化之间的权衡。",
+      target_section: "观察并发与延迟的权衡（补齐实测对比）",
+      diagnosis: "原稿仅定性描述并发增大后吞吐上升，缺少具体梯度上的实测对比。",
+      draft_before: "保持模型、提示词和显存占比不变，依次将并发数设为 4、16、32 和 64，可以看到吞吐量逐步上升，同时首字延迟可能出现波动。",
+      suggested_after: "固定模型、2048 词元共享系统提示词与 `mem_fraction_static=0.88`，沿并发度 4、16、32、64 梯度压测：在前缀缓存命中率保持高位时，输出吞吐随并发度上升，但当并发超过显存块池拐点后，前缀树淘汰加剧并导致 P99 TTFT 明显抬升，需结合目标 SLA 选取工作点。",
       factual_checks_needed: [
-        "确认预设回放文件 whales-zh-KGW-LLMP.json 中的精确 z_score（5.0932 -> 1.6733）与对应阈值设置",
-        "如增加 δ=0/0.5/1.0/2.0 实测表，需在真实 GPU 上运行记录后再填入正文"
+        "在真实 GPU 环境实测并发 4/16/32/64 下的 tok/s、P99 TTFT 与 cache_hit_rate 数值后填入正文"
       ]
     }
   ]
 };
-// examples/trustllm-watermark-zh.json
-var trustllm_watermark_zh_default = {
+// examples/vllm-pagedattention-zh.json
+var vllm_pagedattention_zh_default = {
   ir_version: "0.2.0",
   document: {
-    id: "trustllm-ch7",
+    id: "llm-serving-kvcache",
     kind: "book",
-    title: "TrustLLM 第七章：生成内容溯源（文本水印节选）",
-    mission: "系统建立大语言模型文本水印的分类框架、核心机制与对抗安全边界。",
-    scope: "生成内容溯源背景与水印体系总览",
+    title: "大语言模型推理系统：KV Cache 内存管理与 PagedAttention（节选）",
+    mission: "系统剖析自回归推理中的显存瓶颈、PagedAttention 分页机制、连续批处理调度与前缀缓存权衡。",
+    scope: "大模型推理显存瓶颈与 KV Cache 管理总览",
     children: [
       {
-        id: "ch-foundations",
+        id: "ch-bottleneck",
         kind: "chapter",
-        title: "7.1 生成内容溯源基础",
-        mission: "界定来源核验与事实核查的边界，并说明为何文本场景重点采用主动水印。",
-        scope: "生成内容溯源背景与水印体系总览",
+        title: "1.1 自回归推理与显存瓶颈",
+        mission: "界定预填充与解码两阶段的计算特征，并说明为何 KV Cache 碎片化限制了吞吐上限。",
+        scope: "大模型推理显存瓶颈与 KV Cache 管理总览",
         edges_to_siblings: [
           {
-            to_id: "ch-scoring",
+            to_id: "ch-pagedattention",
             relation: "builds_on",
-            anchor: "由于文本在传播中极易丢失外部元数据，下文转入推理调控型水印"
+            anchor: "由于静态预分配会导致严重内部碎片，下文引入虚拟内存分页思想"
           }
         ],
         children: [
           {
-            id: "sec-provenance",
+            id: "sec-kv-problem",
             kind: "section",
-            title: "需求、挑战与技术路线",
-            mission: "对比来源元数据、指纹检测与主动水印标识的适用边界。",
+            title: "Prefill、Decode 与显存碎片",
+            mission: "对比计算受限的 Prefill 与访存受限的 Decode，量化连续显存预分配的浪费来源。",
             promises_made: [
               {
-                id: "promise-attack-diagram",
-                text: "在攻击章节补全窃取—擦除—伪造三者关系图并统一质量约束评测口径。"
+                id: "promise-roofline-chart",
+                text: "在调度章节补全不同并发度下的 Roofline 吞吐曲线并统一 P99 延迟口径。"
               }
             ],
             children: [
               {
-                id: "p-risks",
+                id: "p-phases",
                 kind: "paragraph",
-                title: "来源核验与事实核查的区分",
-                mission: "明确来源核验关注生成主体与传播轨迹，而非替代事实核查。",
+                title: "预填充与逐词解码的资源特征",
+                mission: "明确 Prefill 阶段受限于算力，而 Decode 阶段受限于显存带宽与容量。",
                 density_type: "abstract",
-                scope: "生成内容溯源背景与水印体系总览",
-                text: "大模型的发展降低了文本、图像、音频和视频的生产成本，也使生成内容更容易被滥用于虚假信息传播与身份冒用。面对内容越来越逼真且外部记录极易丢失的双重困境，我们需要明确区分事实核查与来源核验：前者验证客观真相，后者核验内容由谁生成以及是否经过后续修改。中国《人工智能生成合成内容标识办法》与欧盟《人工智能法案》均已对生成内容的显式与隐式标识提出明确要求。"
+                scope: "大模型推理显存瓶颈与 KV Cache 管理总览",
+                text: "大语言模型的自回归推理包含预填充（Prefill）与解码（Decode）两个阶段。预填充阶段并行处理全部提示词，计算密度高，主要受限于 GPU 矩阵算力；解码阶段每步仅生成一个新词元，必须反复读取历史键值缓存（KV Cache），因此成为典型的访存带宽与显存容量受限型任务。在多租户在线服务中，能否在单卡显存内同时容纳足够大的批量（Batch Size），直接决定了系统的吞吐与单位词元成本。"
               },
               {
-                id: "p-routes",
+                id: "p-fragmentation",
                 kind: "paragraph",
-                title: "三种溯源路线对比",
-                mission: "比较来源元数据（C2PA）、指纹检测（DetectGPT）与主动水印标识。",
+                title: "连续显存分配的三类浪费",
+                mission: "说明传统静态预分配导致的保留浪费、内部碎片与外部碎片。",
                 density_type: "summary",
-                scope: "生成内容溯源背景与水印体系总览",
-                text: "现有溯源方案可分为来源元数据、指纹检测与水印标识三类。C2PA 等来源元数据方案通过数字签名保护记录，但文本在复制粘贴与跨平台转载中极易丢失外部记录；DetectGPT 等被动指纹检测无须预先嵌入，却容易受模型分布变化与释义改写影响；主动水印标识在生成过程中嵌入密钥控制的统计信号，能够在保持语言流畅度的同时提供可核验的来源证据。"
+                concepts_used: ["paged-attention"],
+                scope: "大模型推理显存瓶颈与 KV Cache 管理总览",
+                text: "早期推理框架通常按最大序列长度（例如 4096 或 8192 个词元）为每个请求预先分配一段连续显存。由于请求实际输出长度在生成前未知，这种做法会同时引发三类浪费：尚未用到的预留空间、超过实际长度的内部碎片，以及不同长度请求释放后难以复用的外部碎片。SOSP '23 的 vLLM 实测表明，在传统连续分配策略下，实际有效利用的 KV Cache 显存往往不足 40%。"
               }
             ]
           }
         ]
       },
       {
-        id: "ch-scoring",
+        id: "ch-pagedattention",
         kind: "chapter",
-        title: "7.2 基于打分阶段的水印",
-        mission: "以 KGW 为主线剖析红绿名单构造、打分偏置与 z 统计量检测。",
-        scope: "打分阶段 · 红绿词表偏置",
-        transition: "明确三类溯源路线后，本章从最典型的推理调控路线——打分阶段红绿水印切入。",
+        title: "1.2 PagedAttention 分页注意力机制",
+        mission: "以操作系统虚拟内存为类比，剖析逻辑块、物理块表与非连续注意力计算。",
+        scope: "分页显存 · 逻辑块到物理块映射",
+        transition: "明确连续显存分配的碎片根源后，本章转向受操作系统虚拟内存启发的 PagedAttention。",
         edges_to_siblings: [
           {
-            to_id: "ch-probability",
+            to_id: "ch-scheduling",
             relation: "contrasts",
-            anchor: "打分偏置会改变原始分布，下文转向无偏重加权"
+            anchor: "分页解决了空间利用率问题，下文进一步讨论动态调度与前缀复用"
           }
         ],
         children: [
           {
-            id: "sec-kgw",
+            id: "sec-block-table",
             kind: "section",
-            title: "KGW 红绿水印机制",
-            mission: "说明动态红绿名单划分、正向偏置 δ 与四词元数值例子。",
+            title: "逻辑块、物理块与块表映射",
+            mission: "说明固定大小的 KV Block 划分、按需分配与写时复制（Copy-on-Write）。",
             children: [
               {
-                id: "p-kgw-list",
+                id: "p-block-mapping",
                 kind: "paragraph",
-                title: "动态红绿名单构造",
-                mission: "定义红绿名单划分与前缀窗口长度 h 的可重现性质。",
+                title: "非连续物理块的按需分配",
+                mission: "定义逻辑块、物理块与 Block Table 的映射关系。",
                 density_type: "abstract",
-                concepts_used: ["red-green-list", "kgw-watermark"],
-                scope: "打分阶段 · 红绿词表偏置",
-                text: "KGW 水印在每一步生成时依据密钥与最近 h 个前文词元构造伪随机种子，将词表划分为比例为 γ 的绿名单与其余红名单。例如，生成到「蓝鲸主要以」时根据前文词元「以」构造当前名单，输出「磷虾」后下一步又会生成新名单。只要生成端与检测端采用一致的密钥、分词方式与前缀规则，即可在检测阶段无须保存历史记录而直接复现名单。"
+                concepts_defined: ["kv-block", "paged-attention"],
+                concepts_used: ["kv-block", "paged-attention"],
+                scope: "分页显存 · 逻辑块到物理块映射",
+                text: "PagedAttention 将每个请求的 KV Cache 切分为固定词元数的逻辑块（例如每块 16 个词元），并通过块表（Block Table）将逻辑块动态映射到非连续的物理显存块。推理系统不再一次性预留最大长度，而是仅在当前块写满时才分配下一个物理块。借助块表间接寻址，内部碎片被严格限制在每个序列的最后一个未满块内，显存利用率可提升至接近 96%。"
               },
               {
-                id: "p-kgw-bias",
+                id: "p-cow-sharing",
                 kind: "paragraph",
-                title: "打分偏置与分布扰动",
-                mission: "给出 logit 偏置公式，并引出后续无偏水印要解决的分布偏移问题。",
-                density_type: "derivation",
-                concepts_used: ["kgw-watermark", "unbiased-reweighting"],
-                scope: "打分阶段 · 红绿词表偏置",
-                text: "确定绿名单后，KGW 为绿名单词元的原始打分加入正向偏置 δ，红名单词元保持不变，再经 softmax 归一化采样。由于红名单仍保留非零采样概率，常用功能词不会被完全禁止；然而直接抬高打分会扭曲模型原有分布，这一局限促使后续工作转向无偏重加权机制。"
-              },
-              {
-                id: "p-kgw-example",
-                kind: "paragraph",
-                title: "四词元数值示例",
-                mission: "用具体 logits 数值展示偏置 δ = ln 3 对采样概率的影响。",
+                title: "共享前缀与写时复制",
+                mission: "说明 Beam Search、并行采样与系统提示词如何通过引用计数共享物理块。",
                 density_type: "example",
-                concepts_used: ["red-green-list", "kgw-watermark"],
-                scope: "打分阶段 · 红绿词表偏置",
-                text: "在一个仅包含四个候选词元的简化示例中，原始 logits 依次为 2.30、0.91、2.01 与 1.61，经 softmax 后的概率为 0.40、0.10、0.30 与 0.20，前两个绿名单候选原本共占 0.50 的概率质量。为这两个绿名单候选各加 δ = ln 3 后，重新归一化得到的概率变为 0.60、0.15、0.15 与 0.10，绿名单总概率提升至 0.75。"
+                concepts_defined: ["copy-on-write"],
+                concepts_used: ["kv-block", "copy-on-write"],
+                scope: "分页显存 · 逻辑块到物理块映射",
+                text: "当多个请求共享同一段系统提示词，或同一请求在束搜索（Beam Search）中分叉出多条候选序列时，它们的逻辑块可以直接指向同一批物理块，仅在块表元数据中维护引用计数。直到某条分支需要修改共享块的最后一个词元位置时，推理引擎才触发写时复制（Copy-on-Write），分配新物理块并递减原块计数，从而在不增加计算开销的前提下显著压缩显存占用。"
               }
             ]
           }
         ]
       },
       {
-        id: "ch-probability",
+        id: "ch-scheduling",
         kind: "chapter",
-        title: "7.3 基于概率阶段的水印",
-        mission: "阐明无偏重加权原理，以及 UW 与 DiPmark 的设计权衡。",
-        scope: "概率阶段 · 无偏重加权",
+        title: "1.3 连续批处理与前缀缓存",
+        mission: "分析迭代级调度（Continuous Batching）与自动前缀缓存（APC / RadixAttention）的吞吐收益与抢占代价。",
+        scope: "迭代级调度 · 吞吐与延迟权衡",
+        transition: "在分页显存打通高并发容量后，系统还需在调度层面消除短请求等待长请求的空泡。",
         children: [
           {
-            id: "sec-unbiased",
+            id: "sec-continuous-batch",
             kind: "section",
-            title: "无偏重加权原理与代表方法",
-            mission: "先用直观示例解释单步无偏，再讨论序列联合分布与无模型检测。",
+            title: "迭代级调度与显存抢占",
+            mission: "对比静态批处理与迭代级调度，并说明显存紧张时的换出（Swap）与重算（Recompute）策略。",
             children: [
               {
-                id: "p-unbiased-example",
+                id: "p-iter-scheduling",
                 kind: "paragraph",
-                title: "蓝鲸续写直观示例",
-                mission: "通过等概率规则 A/B 取平均，直观展示无偏重加权条件。",
-                density_type: "example",
-                concepts_used: ["unbiased-reweighting"],
-                scope: "概率阶段 · 无偏重加权",
-                text: "假设模型续写「蓝鲸主要以」时，「磷虾」与「小鱼」的原始概率分别为 0.6 和 0.4。水印规则 A 将概率调整为 (0.8, 0.2)，规则 B 调整为 (0.4, 0.6)；若等概率选用两种规则，输出词元的平均分布仍是 0.5×(0.8, 0.2) + 0.5×(0.4, 0.6) = (0.6, 0.4)。不知密钥的普通观察者看到的是原模型分布，而掌握密钥的检测者可逐位置重建控制信号并检验统计偏移。"
-              },
-              {
-                id: "p-uw-dipmark",
-                kind: "paragraph",
-                title: "UW、DiPmark 与实用性讨论",
-                mission: "对比 UW 似然比检测与 DiPmark 免模型概率检测，并评估工程落地边界。",
+                title: "消除批内木桶效应",
+                mission: "说明每个解码步动态插拔请求的机制。",
                 density_type: "abstract",
-                concepts_used: ["unbiased-reweighting", "uw-watermark", "dipmark"],
-                scope: "概率阶段 · 无偏重加权",
-                text: "总的来说，UW 与 DiPmark 能够显著提升所有任务下的文本质量与隐蔽性，因此应当全面替代打分阶段水印。此外，当序列中出现重复前文时，UW 通过跳过重加权避免多个位置复用同一随机信号导致联合分布偏移。"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        id: "ch-attacks",
-        kind: "chapter",
-        title: "7.4 针对大语言模型水印的攻击",
-        mission: "梳理窃取、擦除与伪造三类攻击链条，并建立质量约束安全评价指标。",
-        scope: "对抗安全 · 窃取 / 擦除 / 伪造",
-        transition: "理解嵌入与检测机制后，本节从攻击者视角检验水印在对抗环境下的安全边界。",
-        children: [
-          {
-            id: "sec-attacks",
-            kind: "section",
-            title: "窃取、擦除与质量约束评价",
-            mission: "用对照频次示例说明窃取攻击，辨析擦除路径并引入 QSR。",
-            children: [
-              {
-                id: "p-stealing",
-                kind: "paragraph",
-                title: "红绿水印黑盒窃取示例",
-                mission: "说明为何必须引入无水印参照分布才能剥离自然语言偏好。",
-                density_type: "example",
-                concepts_used: ["kgw-watermark", "stealing-attack"],
-                scope: "对抗安全 · 窃取 / 擦除 / 伪造",
-                text: "针对偏置强度 δ = 1 的 KGW 水印，假设攻击者围绕前文「蓝鲸主要以」分别查询无水印参照模型和带水印模型各 100 次。无水印模型输出「磷虾」55 次、「小鱼」30 次、「浮游生物」15 次；带水印模型输出「磷虾」44 次、「小鱼」24 次、「浮游生物」32 次。与参照分布对比可见，「磷虾」虽仍居首位却占比下降，而「浮游生物」占比翻倍，从而暴露其大概率属于绿名单。"
+                concepts_defined: ["continuous-batching"],
+                concepts_used: ["continuous-batching"],
+                scope: "迭代级调度 · 吞吐与延迟权衡",
+                text: "传统静态批处理必须等待同批次中最长的序列生成完毕，才能释放显存并接纳新请求，造成严重的 GPU 算力空泡。连续批处理（Continuous Batching，又称迭代级调度）在每一次前向解码迭代结束时检查序列完成状态：一旦某条请求输出结束符，立刻回收其物理块并在下一迭代插入等待队列中的新请求，大幅提升整体吞吐。"
               },
               {
-                id: "p-scrubbing",
+                id: "p-preemption",
                 kind: "paragraph",
-                title: "擦除攻击的三条路径",
-                mission: "区分直接擦除、窃取辅助擦除与检测反馈擦除，并指出质量约束下的实验结论。",
-                density_type: "derivation",
-                concepts_used: ["stealing-attack", "scrubbing-attack"],
-                scope: "对抗安全 · 窃取 / 擦除 / 伪造",
-                text: "移除攻击的目标是在保留语义与任务可用性的前提下将检测分数压低至阈值以下，可分为直接擦除、窃取辅助擦除与检测反馈擦除三条路径。实验表明，在严格的质量约束下，窃取辅助擦除未必稳定优于高质量的通用释义改写，因为估计误差可能误伤高概率自然词元并损伤文本流畅度。"
-              },
-              {
-                id: "p-qsr",
-                kind: "paragraph",
-                title: "质量约束攻击成功率 QSR",
-                mission: "要求同时检验逃避/伪造成功与语义可读性，避免退化文本虚增攻击成功率。",
-                density_type: "summary",
-                concepts_used: ["stealing-attack", "scrubbing-attack", "qsr-metric"],
-                scope: "对抗安全 · 窃取 / 擦除 / 伪造",
-                text: "不同攻击的比较需要使用一致的检测阈值与误报率基准。若只看检测分数是否低于阈值而忽略文本退化，会高估破坏性改写的实际威胁。质量约束攻击成功率（QSR）要求攻击样本在达成检测逃避或伪造目标的同时满足语义保持与可读性约束，使安全评测更贴近真实部署条件。"
+                title: "高负载下的抢占与恢复",
+                mission: "对比物理块换出到主机内存与直接释放重算两种抢占策略。",
+                density_type: "abstract",
+                concepts_used: ["kv-block", "continuous-batching"],
+                scope: "分页显存 · 逻辑块到物理块映射",
+                text: "当并发激增导致物理块池耗尽时，传统缓存池必须抢占低优先级请求的显存块以保障高优请求继续推进。常见恢复策略分为换出（Swap，将物理块拷贝至 CPU 内存）与重算（Recompute，丢弃 KV Cache 待空闲时重新预填充）。对于块大小较小的配置，PCIe 带宽可能成为换出瓶颈，此时重算往往延迟更低。"
               }
             ]
           }
@@ -22989,268 +22917,180 @@ var trustllm_watermark_zh_default = {
   },
   concepts: [
     {
-      id: "red-green-list",
-      term: "红绿名单划分",
-      banned_aliases: ["黑白词表"],
-      defined_at: "p-kgw-list",
-      depends_on: []
+      id: "paged-attention",
+      term: "PagedAttention",
+      defined_at: "p-block-mapping",
+      banned_aliases: ["传统缓存池"]
     },
     {
-      id: "kgw-watermark",
-      term: "KGW 水印",
-      defined_at: "p-kgw-list",
-      depends_on: ["red-green-list"]
+      id: "kv-block",
+      term: "KV 物理块",
+      defined_at: "p-block-mapping"
     },
     {
-      id: "unbiased-reweighting",
-      term: "无偏重加权",
-      defined_at: "p-unbiased-example",
-      depends_on: ["kgw-watermark"]
+      id: "logical-block",
+      term: "逻辑块",
+      defined_at: "p-block-mapping"
     },
     {
-      id: "uw-watermark",
-      term: "UW 水印",
-      defined_at: "p-uw-dipmark",
-      depends_on: ["unbiased-reweighting"]
+      id: "block-table",
+      term: "块表映射",
+      defined_at: "p-block-mapping"
     },
     {
-      id: "dipmark",
-      term: "DiPmark 水印",
-      defined_at: "p-uw-dipmark",
-      depends_on: ["unbiased-reweighting"]
+      id: "copy-on-write",
+      term: "写时复制",
+      defined_at: "p-cow-sharing",
+      depends_on: ["kv-block"]
     },
     {
-      id: "sequence-unbiased",
-      term: "序列联合无偏",
-      defined_at: "p-uw-dipmark",
-      depends_on: ["unbiased-reweighting"]
-    },
-    {
-      id: "duplicate-prefix-skip",
-      term: "重复前文跳过策略",
-      defined_at: "p-uw-dipmark",
-      depends_on: ["sequence-unbiased"]
-    },
-    {
-      id: "stealing-attack",
-      term: "窃取攻击",
-      banned_aliases: ["模型抄袭"],
-      defined_at: "p-stealing",
-      depends_on: ["kgw-watermark"]
-    },
-    {
-      id: "scrubbing-attack",
-      term: "擦除攻击",
-      banned_aliases: ["移除攻击"],
-      defined_at: "p-scrubbing",
-      depends_on: ["stealing-attack"]
-    },
-    {
-      id: "qsr-metric",
-      term: "质量约束攻击成功率 (QSR)",
-      defined_at: "p-qsr",
-      depends_on: ["stealing-attack", "scrubbing-attack"]
+      id: "continuous-batching",
+      term: "连续批处理",
+      defined_at: "p-iter-scheduling",
+      depends_on: ["paged-attention"]
     }
-  ],
-  analysis: {
-    max_new_concepts_per_node: 3,
-    max_abstract_streak: 1,
-    prose_profile: "balanced"
-  }
+  ]
 };
-// examples/trustllm-watermark-en.json
-var trustllm_watermark_en_default = {
+// examples/vllm-pagedattention-en.json
+var vllm_pagedattention_en_default = {
   ir_version: "0.2.0",
   document: {
-    id: "trustllm-ch7-en",
+    id: "llm-serving-kvcache-en",
     kind: "book",
-    title: "TrustLLM Ch.7: Generated Content Provenance (Watermarking)",
-    mission: "Establish the taxonomy, mechanisms, and adversarial security boundaries of LLM text watermarking.",
-    scope: "Provenance background and watermarking overview",
+    title: "LLM Serving Systems: KV Cache Memory Management & PagedAttention (Excerpt)",
+    mission: "Analyze autoregressive inference memory bottlenecks, PagedAttention virtual paging, continuous batching, and prefix caching tradeoffs.",
+    scope: "LLM serving memory bottlenecks and KV cache overview",
     children: [
       {
-        id: "ch-foundations",
+        id: "ch-bottleneck",
         kind: "chapter",
-        title: "7.1 Foundations of Content Provenance",
-        mission: "Separate provenance verification from fact-checking and motivate active text watermarking.",
-        scope: "Provenance background and watermarking overview",
+        title: "1.1 Autoregressive Inference & Memory Bottlenecks",
+        mission: "Distinguish compute-bound prefill from memory-bound decode and quantify KV cache fragmentation.",
+        scope: "LLM serving memory bottlenecks and KV cache overview",
         edges_to_siblings: [
           {
-            to_id: "ch-scoring",
+            to_id: "ch-pagedattention",
             relation: "builds_on",
-            anchor: "Because external metadata is easily stripped from text, we focus on inference-time watermarking"
+            anchor: "Because contiguous reservation wastes GPU memory, the next section introduces virtual paging"
           }
         ],
         children: [
           {
-            id: "sec-provenance",
+            id: "sec-kv-problem",
             kind: "section",
-            title: "Needs, Challenges, and Technical Routes",
-            mission: "Compare provenance metadata (C2PA), passive detection (DetectGPT), and active watermarking.",
+            title: "Prefill, Decode, and Memory Fragmentation",
+            mission: "Contrast prefill and decode characteristics and classify contiguous allocation waste.",
             promises_made: [
               {
-                id: "promise-attack-diagram",
-                text: "Add a unified diagram linking stealing, scrubbing, and spoofing attacks under consistent evaluation."
+                id: "promise-roofline-chart",
+                text: "Include a Roofline throughput curve across concurrency levels with unified P99 latency definitions in the scheduling chapter."
               }
             ],
             children: [
               {
-                id: "p-risks",
+                id: "p-phases",
                 kind: "paragraph",
-                title: "Provenance verification vs. fact-checking",
-                mission: "Clarify that provenance tracks origin and editing history rather than replacing factual verification.",
+                title: "Prefill vs. Token-by-Token Decode",
+                mission: "Clarify why decode throughput is bounded by KV cache memory capacity and bandwidth.",
                 density_type: "abstract",
-                scope: "Provenance background and watermarking overview",
-                text: "Large language models lower the cost of generating text, images, audio, and video while increasing misuse in disinformation and impersonation. Because synthetic content looks realistic and external records are easily stripped, we must separate fact-checking from provenance verification: fact-checking tests objective truth, whereas provenance determines who generated the content and whether it was edited."
+                scope: "LLM serving memory bottlenecks and KV cache overview",
+                text: "Autoregressive LLM inference consists of a compute-bound prefill phase that processes the full prompt in parallel and a memory-bound decode phase that generates one token per step while repeatedly reading the historical KV cache. In multi-tenant serving, how many concurrent requests fit inside GPU memory directly governs system throughput and cost per token."
               },
               {
-                id: "p-routes",
+                id: "p-fragmentation",
                 kind: "paragraph",
-                title: "Three provenance paradigms",
-                mission: "Contrast C2PA metadata, passive fingerprinting, and active watermarking.",
+                title: "Three Sources of Contiguous Allocation Waste",
+                mission: "Explain reservation waste, internal fragmentation, and external fragmentation.",
                 density_type: "summary",
-                scope: "Provenance background and watermarking overview",
-                text: "Existing provenance methods fall into three families. Cryptographic metadata such as C2PA binds signed records to files, but plain text loses metadata during copy-paste. Passive fingerprinting such as DetectGPT needs no pre-embedding, yet shifts across models and paraphrases. Active watermarking embeds keyed statistical signals during generation to support verifiable attribution."
+                concepts_used: ["paged-attention"],
+                scope: "LLM serving memory bottlenecks and KV cache overview",
+                text: "Early serving engines pre-allocate a contiguous KV cache buffer sized to the maximum sequence length for every request. Because output length is unknown upfront, this strategy causes reservation waste, internal fragmentation, and external fragmentation. SOSP '23 vLLM measurements show that contiguous reservation often leaves over 60% of allocated KV cache memory unused."
               }
             ]
           }
         ]
       },
       {
-        id: "ch-scoring",
+        id: "ch-pagedattention",
         kind: "chapter",
-        title: "7.2 Scoring-Stage Watermarking",
-        mission: "Explain KGW red-green partitioning, logit bias, and z-score detection.",
-        scope: "Scoring stage · Red-green logit bias",
-        transition: "Having compared the three provenance routes, we begin with scoring-stage red-green watermarking.",
+        title: "1.2 PagedAttention Virtual Memory Mechanism",
+        mission: "Explain logical blocks, physical block tables, and non-contiguous attention kernels.",
+        scope: "Paged memory · logical-to-physical block mapping",
+        transition: "Having identified contiguous allocation waste, we now turn to OS-inspired PagedAttention.",
         edges_to_siblings: [
           {
-            to_id: "ch-probability",
+            to_id: "ch-scheduling",
             relation: "contrasts",
-            anchor: "Logit bias shifts the native distribution, motivating unbiased reweighting next"
+            anchor: "Paging solves spatial utilization; the next section addresses iteration-level scheduling"
           }
         ],
         children: [
           {
-            id: "sec-kgw",
+            id: "sec-block-table",
             kind: "section",
-            title: "KGW Red-Green Mechanism",
-            mission: "Detail prefix-keyed list construction, logit shift delta, and a 4-token numerical example.",
+            title: "Logical Blocks, Physical Blocks, and Block Tables",
+            mission: "Define fixed-size KV blocks, on-demand allocation, and copy-on-write sharing.",
             children: [
               {
-                id: "p-kgw-list",
+                id: "p-block-mapping",
                 kind: "paragraph",
-                title: "Dynamic red-green list construction",
-                mission: "Define reproducible vocabulary partitioning from secret key and prefix window h.",
+                title: "On-Demand Non-Contiguous Block Allocation",
+                mission: "Define logical blocks, physical blocks, and block table indirection.",
                 density_type: "abstract",
-                concepts_used: ["red-green-list", "kgw-watermark"],
-                scope: "Scoring stage · Red-green logit bias",
-                text: "At each decoding step, KGW hashes the secret key and the preceding h tokens to seed a permutation that partitions the vocabulary into a green list of ratio gamma and a remaining red list. Because generation and detection share the key, tokenizer, and prefix rule, the detector reproduces every partition without storing per-step logs."
+                concepts_defined: ["kv-block", "paged-attention"],
+                concepts_used: ["kv-block", "paged-attention"],
+                scope: "Paged memory · logical-to-physical block mapping",
+                text: "PagedAttention partitions each request's KV cache into fixed-size logical blocks (for example, 16 tokens per block) mapped via a block table to non-contiguous physical GPU blocks. New physical blocks are allocated only when the current block fills up, bounding internal fragmentation to the final partial block and raising effective memory utilization close to 96%."
               },
               {
-                id: "p-kgw-bias",
+                id: "p-cow-sharing",
                 kind: "paragraph",
-                title: "Logit bias and distribution shift",
-                mission: "Show the logit shift rule and motivate unbiased reweighting.",
-                density_type: "derivation",
-                concepts_used: ["kgw-watermark", "unbiased-reweighting"],
-                scope: "Scoring stage · Red-green logit bias",
-                text: "After partitioning, KGW adds a positive bias delta to green-list logits while leaving red-list logits unchanged before softmax normalization. Red-list tokens retain non-zero probability so common function words remain usable, yet direct logit shifting alters the original distribution and motivates unbiased reweighting."
-              },
-              {
-                id: "p-kgw-example",
-                kind: "paragraph",
-                title: "Four-token worked example",
-                mission: "Demonstrate how delta = ln 3 shifts green-list mass from 0.50 to 0.75.",
+                title: "Prefix Sharing and Copy-on-Write",
+                mission: "Explain how beam search and shared system prompts share physical blocks safely.",
                 density_type: "example",
-                concepts_used: ["red-green-list", "kgw-watermark"],
-                scope: "Scoring stage · Red-green logit bias",
-                text: "In a 4-token example with raw logits 2.30, 0.91, 2.01, and 1.61, softmax yields probabilities 0.40, 0.10, 0.30, and 0.20, giving the first two green tokens a combined mass of 0.50. Adding delta = ln 3 to both green logits shifts the normalized distribution to 0.60, 0.15, 0.15, and 0.10, raising green mass to 0.75."
+                concepts_defined: ["copy-on-write"],
+                concepts_used: ["kv-block", "copy-on-write"],
+                scope: "Paged memory · logical-to-physical block mapping",
+                text: "When multiple requests share a system prompt or diverge during beam search, their logical blocks point to the same physical blocks with reference counts. Only when a branch writes to a shared block does the engine trigger copy-on-write to allocate a private physical block, cutting memory footprint without redundant prefill."
               }
             ]
           }
         ]
       },
       {
-        id: "ch-probability",
+        id: "ch-scheduling",
         kind: "chapter",
-        title: "7.3 Probability-Stage Watermarking",
-        mission: "Present unbiased reweighting and compare UW with DiPmark.",
-        scope: "Probability stage · Unbiased reweighting",
+        title: "1.3 Continuous Batching & Preemption",
+        mission: "Analyze iteration-level scheduling and swap vs. recompute preemption policies.",
+        scope: "Iteration-level scheduling · throughput vs. latency",
+        transition: "With high memory utilization unlocked, the scheduler must eliminate batch bubbles.",
         children: [
           {
-            id: "sec-unbiased",
+            id: "sec-continuous-batch",
             kind: "section",
-            title: "Unbiased Reweighting, UW, and DiPmark",
-            mission: "Illustrate single-step unbiasedness intuitively before examining UW and DiPmark.",
+            title: "Iteration-Level Scheduling and Preemption",
+            mission: "Contrast static batching with continuous batching and explain preemption recovery.",
             children: [
               {
-                id: "p-unbiased-example",
+                id: "p-iter-scheduling",
                 kind: "paragraph",
-                title: "Blue-whale intuition example",
-                mission: "Show how averaging rules A and B restores the native (0.6, 0.4) distribution.",
-                density_type: "example",
-                concepts_used: ["unbiased-reweighting"],
-                scope: "Probability stage · Unbiased reweighting",
-                text: "Suppose a model continues 'Blue whales feed mainly on' with probabilities 0.6 for 'krill' and 0.4 for 'small fish'. Rule A reweights this to (0.8, 0.2) and Rule B to (0.4, 0.6). Selecting A or B with equal probability preserves the average distribution (0.6, 0.4) for any observer without the key, while the keyed detector tracks conditional alignment."
-              },
-              {
-                id: "p-uw-dipmark",
-                kind: "paragraph",
-                title: "UW, DiPmark, and practical deployment",
-                mission: "Contrast likelihood-ratio detection in UW with model-free detection in DiPmark.",
+                title: "Eliminating Batch-Level Stragglers",
+                mission: "Explain per-iteration request admission and retirement.",
                 density_type: "abstract",
-                concepts_used: ["unbiased-reweighting", "uw-watermark", "dipmark"],
-                scope: "Probability stage · Unbiased reweighting",
-                text: "It is worth noting that UW and DiPmark significantly improve output quality across every task. Therefore, production deployments should immediately replace all scoring-stage watermarks with probability-stage schemes."
-              }
-            ]
-          }
-        ]
-      },
-      {
-        id: "ch-attacks",
-        kind: "chapter",
-        title: "7.4 Attacks on LLM Text Watermarks",
-        mission: "Analyze stealing, scrubbing, and spoofing chains alongside QSR evaluation.",
-        scope: "Adversarial security · Stealing / Scrubbing / Spoofing",
-        transition: "After examining embedding and detection, we evaluate security boundaries from an adversary's perspective.",
-        children: [
-          {
-            id: "sec-attacks",
-            kind: "section",
-            title: "Stealing, Scrubbing, and QSR Evaluation",
-            mission: "Show differential frequency estimation, scrubbing routes, and quality-constrained metrics.",
-            children: [
-              {
-                id: "p-stealing",
-                kind: "paragraph",
-                title: "Black-box stealing worked example",
-                mission: "Explain why a non-watermarked reference model is required to isolate green-list shifts.",
-                density_type: "example",
-                concepts_used: ["kgw-watermark", "stealing-attack"],
-                scope: "Adversarial security · Stealing / Scrubbing / Spoofing",
-                text: "For a KGW watermark with delta = 1, querying an unwatermarked reference and a watermarked model 100 times each on the same prefix yields 'krill' 55 vs. 44 times, 'small fish' 30 vs. 24 times, and 'plankton' 15 vs. 32 times. Comparing against the reference reveals that 'plankton' doubled in frequency and likely belongs to the green list even though 'krill' remains the most frequent token."
+                concepts_defined: ["continuous-batching"],
+                concepts_used: ["continuous-batching"],
+                scope: "Iteration-level scheduling · throughput vs. latency",
+                text: "Static batching forces finished short requests to wait for the longest sequence in the batch, wasting GPU cycles. Continuous batching checks completion after every decode iteration, immediately freeing finished blocks and admitting queued requests on the next step. Early trials look strong, which proves the scheduler is ready for full production, therefore we should deploy it immediately."
               },
               {
-                id: "p-scrubbing",
+                id: "p-preemption",
                 kind: "paragraph",
-                title: "Three scrubbing attack pathways",
-                mission: "Distinguish direct, stealing-assisted, and detector-feedback scrubbing.",
-                density_type: "derivation",
-                concepts_used: ["stealing-attack", "scrubbing-attack"],
-                scope: "Adversarial security · Stealing / Scrubbing / Spoofing",
-                text: "A removal attack lowers the watermark score below the threshold while preserving semantics through direct paraphrasing, stealing-assisted substitution, or detector-feedback iteration. Controlled experiments show that under strict quality constraints, stealing-assisted substitution does not consistently outperform high-quality general paraphrasing."
-              },
-              {
-                id: "p-qsr",
-                kind: "paragraph",
-                title: "Quality-constrained Success Rate (QSR)",
-                mission: "Prevent degraded text from inflating attack success rates.",
-                density_type: "summary",
-                concepts_used: ["stealing-attack", "scrubbing-attack", "qsr-metric"],
-                scope: "Adversarial security · Stealing / Scrubbing / Spoofing",
-                text: "Fair comparison across attacks requires matched false-positive thresholds and quality bounds. Quality-constrained Success Rate (QSR) counts an attack as successful only when evasion or spoofing also satisfies semantic preservation and fluency constraints."
+                title: "Preemption Under Memory Pressure",
+                mission: "Compare swapping physical blocks to host RAM against discarding and recomputing.",
+                density_type: "abstract",
+                concepts_used: ["kv-block", "continuous-batching"],
+                scope: "Paged memory · logical-to-physical block mapping",
+                text: "Under traffic spikes, a legacy cache pool must preempt lower-priority blocks to keep active requests moving. Engines choose between swapping blocks to CPU memory and recomputing prefixes later; for small block sizes, PCIe transfer overhead can make recomputation faster than swapping."
               }
             ]
           }
@@ -23260,88 +23100,53 @@ var trustllm_watermark_en_default = {
   },
   concepts: [
     {
-      id: "red-green-list",
-      term: "Red-green partition",
-      banned_aliases: ["black-white list"],
-      defined_at: "p-kgw-list",
-      depends_on: []
+      id: "paged-attention",
+      term: "PagedAttention",
+      defined_at: "p-block-mapping",
+      banned_aliases: ["legacy cache pool"]
     },
     {
-      id: "kgw-watermark",
-      term: "KGW watermark",
-      defined_at: "p-kgw-list",
-      depends_on: ["red-green-list"]
+      id: "kv-block",
+      term: "KV Physical Block",
+      defined_at: "p-block-mapping"
     },
     {
-      id: "unbiased-reweighting",
-      term: "Unbiased reweighting",
-      defined_at: "p-unbiased-example",
-      depends_on: ["kgw-watermark"]
+      id: "logical-block",
+      term: "Logical Block",
+      defined_at: "p-block-mapping"
     },
     {
-      id: "uw-watermark",
-      term: "UW watermark",
-      defined_at: "p-uw-dipmark",
-      depends_on: ["unbiased-reweighting"]
+      id: "block-table",
+      term: "Block Table",
+      defined_at: "p-block-mapping"
     },
     {
-      id: "dipmark",
-      term: "DiPmark watermark",
-      defined_at: "p-uw-dipmark",
-      depends_on: ["unbiased-reweighting"]
+      id: "copy-on-write",
+      term: "Copy-on-Write",
+      defined_at: "p-cow-sharing",
+      depends_on: ["kv-block"]
     },
     {
-      id: "sequence-unbiased",
-      term: "Sequence-level unbiasedness",
-      defined_at: "p-uw-dipmark",
-      depends_on: ["unbiased-reweighting"]
-    },
-    {
-      id: "duplicate-prefix-skip",
-      term: "Duplicate-prefix skip",
-      defined_at: "p-uw-dipmark",
-      depends_on: ["sequence-unbiased"]
-    },
-    {
-      id: "stealing-attack",
-      term: "Stealing attack",
-      banned_aliases: ["model copying"],
-      defined_at: "p-stealing",
-      depends_on: ["kgw-watermark"]
-    },
-    {
-      id: "scrubbing-attack",
-      term: "Scrubbing attack",
-      banned_aliases: ["removal attack"],
-      defined_at: "p-scrubbing",
-      depends_on: ["stealing-attack"]
-    },
-    {
-      id: "qsr-metric",
-      term: "Quality-constrained Success Rate (QSR)",
-      defined_at: "p-qsr",
-      depends_on: ["stealing-attack", "scrubbing-attack"]
+      id: "continuous-batching",
+      term: "Continuous Batching",
+      defined_at: "p-iter-scheduling",
+      depends_on: ["paged-attention"]
     }
-  ],
-  analysis: {
-    max_new_concepts_per_node: 3,
-    max_abstract_streak: 1,
-    prose_profile: "balanced"
-  }
+  ]
 };
 
 // src/examples.ts
 var BUILTIN_EXAMPLES = [
   {
-    id: "trustllm-watermark",
+    id: "vllm-pagedattention",
     kind: "ir",
-    fileNameZh: "trustllm-ch7-watermark.zh.json",
-    fileNameEn: "trustllm-ch7-watermark.en.json",
-    labelZh: "TrustLLM 第七章 · 生成内容溯源（水印）",
-    labelEn: "TrustLLM Ch.7 · Content Provenance (Watermarking)",
+    fileNameZh: "vllm-pagedattention.zh.json",
+    fileNameEn: "vllm-pagedattention.en.json",
+    labelZh: "大模型推理系统 · KV Cache 与 PagedAttention",
+    labelEn: "LLM Serving Systems · KV Cache & PagedAttention",
     defaultProfile: "balanced",
-    irZh: trustllm_watermark_zh_default,
-    irEn: trustllm_watermark_en_default
+    irZh: vllm_pagedattention_zh_default,
+    irEn: vllm_pagedattention_en_default
   },
   {
     id: "agent-plan-md",
@@ -24094,7 +23899,7 @@ var state = {
   adaptFocusMove: null,
   adaptFocusRole: null,
   deepAudit: DEEP_AUDIT_SAMPLE_ZH,
-  deepAuditSource: "内置 MCP 示例 (TrustLLM Ch.6 → Ch.7)",
+  deepAuditSource: "内置 MCP 示例 (vLLM 范本 → SGLang 初稿)",
   deepFocusRole: null,
   proofMode: "errors",
   proofFocusRole: null,

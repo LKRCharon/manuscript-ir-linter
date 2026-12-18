@@ -1,5 +1,5 @@
-import trustllmZh from "../examples/trustllm-watermark-zh.json";
-import trustllmEn from "../examples/trustllm-watermark-en.json";
+import vllmZh from "../examples/vllm-pagedattention-zh.json";
+import vllmEn from "../examples/vllm-pagedattention-en.json";
 import type { ManuscriptIR } from "./engine";
 import type { ProseProfile } from "./prose";
 
@@ -19,15 +19,15 @@ export interface BuiltinExample {
 
 export const BUILTIN_EXAMPLES: BuiltinExample[] = [
   {
-    id: "trustllm-watermark",
+    id: "vllm-pagedattention",
     kind: "ir",
-    fileNameZh: "trustllm-ch7-watermark.zh.json",
-    fileNameEn: "trustllm-ch7-watermark.en.json",
-    labelZh: "TrustLLM 第七章 · 生成内容溯源（水印）",
-    labelEn: "TrustLLM Ch.7 · Content Provenance (Watermarking)",
+    fileNameZh: "vllm-pagedattention.zh.json",
+    fileNameEn: "vllm-pagedattention.en.json",
+    labelZh: "大模型推理系统 · KV Cache 与 PagedAttention",
+    labelEn: "LLM Serving Systems · KV Cache & PagedAttention",
     defaultProfile: "balanced",
-    irZh: trustllmZh as unknown as ManuscriptIR,
-    irEn: trustllmEn as unknown as ManuscriptIR,
+    irZh: vllmZh as unknown as ManuscriptIR,
+    irEn: vllmEn as unknown as ManuscriptIR,
   },
   {
     id: "agent-plan-md",
