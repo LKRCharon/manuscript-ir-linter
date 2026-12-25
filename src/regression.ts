@@ -7,7 +7,7 @@ import { analyzeInput, type UnifiedAnalysisBundle } from "./index";
 export const REGRESSION_SCHEMA_VERSION = "0.1.0" as const;
 export type RegressionStatus = "introduced" | "persistent" | "resolved" | "unknown";
 export interface RegressionDiagnostic {
-  code: "SUBSET_COUNT_CHANGED" | "SUBSET_EXCEEDS_TOTAL" | "QUALIFIER_REMOVED" | "CLAIM_POLARITY_CHANGED" | "NUMERIC_CLAIM_MISMATCH" | "DEFINITION_REMOVED" | "BROKEN_EVIDENCE_LINK" | "COMMITMENT_REMOVED" | "SCOPE_REMOVED";
+  code: "CITATION_REMOVED" | "SUBSET_COUNT_CHANGED" | "SUBSET_EXCEEDS_TOTAL" | "QUALIFIER_REMOVED" | "CLAIM_POLARITY_CHANGED" | "NUMERIC_CLAIM_MISMATCH" | "DEFINITION_REMOVED" | "BROKEN_EVIDENCE_LINK" | "COMMITMENT_REMOVED" | "SCOPE_REMOVED";
   severity: "error" | "warning";
   status: RegressionStatus;
   message: string;
