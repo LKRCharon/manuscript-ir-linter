@@ -36,3 +36,11 @@ node scripts/intro-review.mjs ../packet.json ../plan.json > ../review.json
 - 修改文稿后重新导出 packet。脚本比对两个文件中的来源摘要，不校验包本身是否被篡改。无效引用或不相符的摘要会使命令失败。检查提示以 JSON 返回，不触发失败状态。
 
 请另一位读者只看场景和代价，试着说出下一项困难。再读回应，判断这项实验是否真能回答它。即使 findings 为空，semantic_review 仍为 UNKNOWN。结果包含原句，请勿直接上传至公开 issue。
+
+## 对读两份绪论
+
+分别完成两份标注并生成 review.json 后，可将研究场景、代价、局限、总问题并排展示。每份文稿的研究顺序单独列出，避免把第一个方法自动对应到另一个领域的第一个方法。建议先遮住回应列，请读者说出预期研究问题，再回看原文。对读稿含两份文稿的原句。
+
+```sh
+node scripts/intro-compare.mjs ../reference.review.json ../draft.review.json > ../comparison.md
+```
