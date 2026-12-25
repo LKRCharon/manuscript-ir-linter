@@ -1174,7 +1174,7 @@ export function compareToBlueprint(
   const applicableWeight = (exemplar.moves.length > notApplicable ? 75 : 0)
     + (exemplar.telemetry.code_blocks ? 15 : 0)
     + (exemplar.telemetry.cross_refs ? 10 : 0);
-  const alignmentScore = !applicableWeight ? null : Math.max(
+  const alignmentScore = options.proseProfile === "academic" || !applicableWeight ? null : Math.max(
     0,
     Math.min(100, Math.round((moveScore + codeParity + refParity) * 100 / applicableWeight - orderPenalty)),
   );

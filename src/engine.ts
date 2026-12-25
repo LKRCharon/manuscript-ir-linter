@@ -169,7 +169,7 @@ const allowedBlockKinds = new Set([
   "quote",
   "code",
 ]);
-const allowedProseProfiles = new Set(["balanced", "logic", "technical", "off"]);
+const allowedProseProfiles = new Set(["balanced", "logic", "technical", "academic", "off"]);
 const allowedRelations = new Set([
   "builds_on",
   "continues",
@@ -906,6 +906,11 @@ export function analyzeManuscript(
     }
   }
 
+  // Stable order keeps location order for equal priorities.
+  const priority = (f: Finding) => f.severity === "error" ? 0 : f.severity === "info" ? 5 :
+    f.prose_kind === "evidence" || f.prose_kind === "causal" ? 1 :
+    f.prose_kind === "reference" || f.layer === "structure" ? 2 : 3;
+  findings.sort((a,b) => priority(a) - priority(b));
   return {
     findings,
     nodes,

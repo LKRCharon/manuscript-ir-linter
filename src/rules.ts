@@ -4,7 +4,7 @@ export interface RuleDefinition {
   code: string;
   layer: FindingLayer;
   severity: Severity;
-  profiles: Array<"all" | "balanced" | "logic" | "technical">;
+  profiles: Array<"all" | "balanced" | "logic" | "technical" | "academic">;
   titleZh: string;
   titleEn: string;
   descriptionZh: string;
@@ -189,7 +189,7 @@ export const RULE_CATALOG: RuleDefinition[] = [
     code: "PROSE_EVIDENCE_GAP",
     layer: "prose",
     severity: "warning",
-    profiles: ["balanced", "logic", "technical"],
+    profiles: ["balanced", "logic", "technical", "academic"],
     titleZh: "观点缺少可核验依据",
     titleEn: "Claim lacks verifiable evidence",
     descriptionZh: "段落包含结论或建议词，但附近未出现样本、指标、实验或引用。",
@@ -199,7 +199,7 @@ export const RULE_CATALOG: RuleDefinition[] = [
     code: "PROSE_CAUSAL_JUMP",
     layer: "prose",
     severity: "warning",
-    profiles: ["balanced", "logic", "technical"],
+    profiles: ["balanced", "logic", "technical", "academic"],
     titleZh: "因果/结论推理跳步",
     titleEn: "Causal bridge jump",
     descriptionZh: "使用因果或结论连接词（因此/所以/Therefore），但缺少支撑步骤或证据。",
@@ -209,7 +209,7 @@ export const RULE_CATALOG: RuleDefinition[] = [
     code: "PROSE_TOPIC_DRIFT",
     layer: "prose",
     severity: "warning",
-    profiles: ["balanced", "logic", "technical"],
+    profiles: ["balanced", "logic", "technical", "academic"],
     titleZh: "段落可能存在主题漂移",
     titleEn: "Possible topic drift",
     descriptionZh: "长段落后续句与段首中心句共享关键词过少。",
@@ -219,7 +219,7 @@ export const RULE_CATALOG: RuleDefinition[] = [
     code: "PROSE_VAGUE_WORDING",
     layer: "prose",
     severity: "warning",
-    profiles: ["balanced", "technical"],
+    profiles: ["balanced", "technical", "academic"],
     titleZh: "宽泛修饰语缺少边界",
     titleEn: "Vague wording needs bounds",
     descriptionZh: "包含“显著/赋能/significantly/seamlessly”等缺乏指标或边界的修饰词。",
@@ -229,7 +229,7 @@ export const RULE_CATALOG: RuleDefinition[] = [
     code: "PROSE_REFERENCE_GAP",
     layer: "prose",
     severity: "warning",
-    profiles: ["technical"],
+    profiles: ["technical", "academic"],
     titleZh: "外部引用缺少可追溯出处",
     titleEn: "Untraceable citation",
     descriptionZh: "提及报告、研究或官方来源，但缺少 URL 或引文标记。",
@@ -239,7 +239,7 @@ export const RULE_CATALOG: RuleDefinition[] = [
     code: "PROSE_AMBIGUOUS_PRONOUN",
     layer: "prose",
     severity: "info",
-    profiles: ["balanced", "logic", "technical"],
+    profiles: ["balanced", "logic", "technical", "academic"],
     titleZh: "段首代词指代不明",
     titleEn: "Ambiguous leading pronoun",
     descriptionZh: "段首以裸代词开头，缺少清晰先行词。",
@@ -249,7 +249,7 @@ export const RULE_CATALOG: RuleDefinition[] = [
     code: "PROSE_DUPLICATE_CLAIM",
     layer: "prose",
     severity: "info",
-    profiles: ["balanced", "logic", "technical"],
+    profiles: ["balanced", "logic", "technical", "academic"],
     titleZh: "相近结论重复出现",
     titleEn: "Duplicate claim",
     descriptionZh: "段首结论与前文高度重复，未提供新依据。",
@@ -259,7 +259,7 @@ export const RULE_CATALOG: RuleDefinition[] = [
     code: "PROSE_NUMBER_FORMAT",
     layer: "prose",
     severity: "info",
-    profiles: ["technical"],
+    profiles: ["technical", "academic"],
     titleZh: "数字格式或范围单位提示",
     titleEn: "Number format or range unit",
     descriptionZh: "四位以上数字未加千分位，或数字范围缺少明确单位。",
@@ -269,7 +269,7 @@ export const RULE_CATALOG: RuleDefinition[] = [
     code: "PROSE_TEMPLATE_TONE",
     layer: "prose",
     severity: "info",
-    profiles: ["balanced", "technical"],
+    profiles: ["balanced", "technical", "academic"],
     titleZh: "模板化铺垫表达",
     titleEn: "Stock filler phrasing",
     descriptionZh: "包含“总的来说/值得注意的是/It is worth noting”等铺垫词，仅作克制提醒。",

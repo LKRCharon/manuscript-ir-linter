@@ -60,7 +60,7 @@ Options:
   --section <title>               For LaTeX files, extract only the matching \\section{...} (e.g. 实践与应用)
   --optional <moves>              Comma-separated optional MoveKinds to mark N/A if absent (e.g. interactive_demo,calibration)
   --no-frontend                   Shorthand for --optional interactive_demo (for toolkits without a web UI)
-  --profile <balanced|logic|technical|off>
+  --profile <balanced|logic|technical|academic|off>
                                   Prose argument check profile (default: balanced)
   --layer <all|structure|prose>   Filter findings by layer (default: all)
   --min-severity <info|warning|error>

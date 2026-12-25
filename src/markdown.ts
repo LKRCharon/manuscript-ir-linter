@@ -121,7 +121,7 @@ function inferDensity(
     return "transition";
   }
   if (
-    /(?:例如|比如|举例|案例|实测|样本|实验|对照|for example|e\.g\.|benchmark|experiment|worked example)/i.test(
+    /(?:例如|比如|举例|案例|为例|的例子|实测|样本|实验|对照|for example|e\.g\.|benchmark|experiment|worked example)/i.test(
       text,
     ) ||
     (/\d+(?:\.\d+)?%/.test(text) && text.length < 260)

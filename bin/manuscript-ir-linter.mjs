@@ -392,6 +392,13 @@ var PROFILE_OPTIONS = [
     descriptionEn: "Adds number formatting, range units, and traceable citation checks"
   },
   {
+    id: "academic",
+    label: "学术论文",
+    labelEn: "Academic",
+    description: "区分研究问题、引文与论断，优先核查论据，不评总分",
+    descriptionEn: "Review argument and citation signals without grading the paper"
+  },
+  {
     id: "off",
     label: "仅结构 IR",
     labelEn: "Structure IR only",
@@ -828,10 +835,14 @@ function parseBlocks(value) {
   flush(normalized.length, lines.length);
   return blocks;
 }
+function assertionsOnly(sentences) {
+  return sentences.filter((s) => !/[?？]["”’」』]*$/.test(s.trim())).join(" ");
+}
 function roleFor(text) {
-  const hasClaim = hasClaimSignal(text);
-  const hasEvidence = hasEvidenceSignal(text);
-  const hasBridge = hasBridgeSignal(text);
+  const assertions = assertionsOnly(splitSentences(text));
+  const hasClaim = hasClaimSignal(assertions);
+  const hasEvidence = hasEvidenceSignal(assertions);
+  const hasBridge = hasBridgeSignal(assertions);
   if (hasClaim && hasEvidence)
     return "mixed";
   if (hasEvidence)
@@ -883,6 +894,7 @@ function isMostlyEnglish(text) {
   const en = (text.match(/[A-Za-z]/g) ?? []).length;
   return en > zh * 2 && zh < 4;
 }
+var authorYear = /(?:\b[A-Z][a-z]+(?: et al\.?)?\s*[(（](?:19|20)\d{2}|[(（][^()（）\n]{1,32}[,，]\s*(?:19|20)\d{2}[a-z]?[)）]|\\(?:cite[pt]?|autocite|parencite)\{)/;
 var numericCitation = /\[\d+\]|(?<![\w])\[[ \t]*[1-9]\d*(?:[ \t]*[-–—,，、][ \t]*[1-9]\d*)+[ \t]*\]/;
 function analyzeBlock(block, profile, allIssues, previousClaims) {
   if (block.kind === "code" || block.kind === "heading")
@@ -892,18 +904,30 @@ function analyzeBlock(block, profile, allIssues, previousClaims) {
   block.sentences = sentences;
   block.role = roleFor(text);
   const en = isMostlyEnglish(text);
-  const hasClaim = hasClaimSignal(text);
-  const hasEvidence = hasEvidenceSignal(text);
-  const hasBridge = hasBridgeSignal(text);
+  const academic = profile === "academic";
+  const assertions = assertionsOnly(sentences);
+  const hasClaim = hasClaimSignal(assertions);
+  const hasEvidence = hasEvidenceSignal(assertions);
+  const hasBridge = hasBridgeSignal(assertions);
   const add = (kind, severity, confidence, label, title, detail, suggestion, why, spans) => addIssue(allIssues, block, kind, severity, confidence, label, title, detail, suggestion, why, spans);
-  if (hasClaim && !hasEvidence && (sentences.length <= 2 || hasBridge)) {
-    add("evidence", "high", 0.9, en ? "Evidence gap" : "依据缺口", en ? "Claim appears without verifiable evidence" : "结论先到了，依据还没出现", en ? "This passage states a conclusion or recommendation, but no sample, metric, proof, or citation appears nearby." : "这段用了结论或行动词，但读者找不到可以核验的样本、指标或观察对象。", en ? "Add a concrete observation, metric, citation, or explicit scope condition." : "补一个具体对象：测了什么、和谁比、结果是多少？", en ? "A claim needs at least one verifiable fact, example, or boundary condition to support it." : "观点需要至少一个可核验的事实、例子或限制条件来支撑。", matchBilingual(text, ZH_CLAIM_WORDS, EN_CLAIM_WORDS));
+  const universal = /(?<!不能|无法|难以|尚未|未能|没有|并非|不|未)(?:彻底解决|必然导致|在所有[^。！？]{0,12}均|保证所有|完全消除|universally|guarantees? every)/gi;
+  const absolute = academic && assertions.search(universal) >= 0;
+  if (absolute || hasClaim && !hasEvidence && (sentences.length <= 2 || hasBridge)) {
+    add("evidence", "high", 0.9, en ? "Evidence gap" : "依据缺口", absolute ? en ? "Check the scope of this claim" : "核对全称结论的范围" : en ? "Claim appears without verifiable evidence" : "结论先到了，依据还没出现", absolute ? en ? "Does the evidence cover every stated case?" : "当前证据能覆盖这里断言的全部条件吗？" : en ? "This passage states a conclusion or recommendation, but no sample, metric, proof, or citation appears nearby." : "这段用了结论或行动词，但读者找不到可以核验的样本、指标或观察对象。", absolute ? en ? "Name the tested scope and untested exceptions." : "对照实验范围和反例，注明尚未覆盖的条件。" : en ? "Add a concrete observation, metric, citation, or explicit scope condition." : "补一个具体对象：测了什么、和谁比、结果是多少？", en ? "A claim needs at least one verifiable fact, example, or boundary condition to support it." : "观点需要至少一个可核验的事实、例子或限制条件来支撑。", absolute ? [...text.matchAll(universal)].map((m) => ({
+      start: m.index,
+      end: m.index + m[0].length,
+      text: m[0]
+    })) : matchBilingual(text, ZH_CLAIM_WORDS, EN_CLAIM_WORDS));
   }
-  if (hasBridge && !hasEvidence) {
+  if (hasBridge && !hasEvidence && !(academic && hasClaim)) {
     add("causal", "high", 0.88, en ? "Causal jump" : "推理跳步", en ? "Causal/conclusion connector lacks supporting evidence" : "桥接词把两件事直接连上了", en ? "A causal or conclusion connector links two statements without an explicit supporting step or evidence." : "“因此 / 所以 / 说明”后面给出了结论，但中间少了能解释关系的事实或条件。", en ? "Spell out the intermediate mechanism or evidence that justifies the inference." : "把中间那一步写出来：这个事实为什么足以支持后面的判断？", en ? "Causal words signal an author's intended link; they do not substitute for evidence." : "因果词本身不是证据；它只告诉读者作者认为两件事有关。", matchBilingual(text, ZH_BRIDGE_WORDS, EN_BRIDGE_WORDS));
   }
   if (profile !== "logic") {
     const vagueSpans = matchBilingual(text, ZH_VAGUE_WORDS, EN_VAGUE_WORDS).filter((span) => {
+      if (span.text === "智能" && (text.slice(span.start - 2, span.start) === "人工" || /^(体|系统|合约|机器人|终端|设备|驾驶)/.test(text.slice(span.end))))
+        return false;
+      if (academic && (span.text === "进一步" || span.text === "持续" || span.text === "显著" && /(?:p\s*[<=>≤]|置信区间|统计检验)/i.test(text)))
+        return false;
       if (span.text === "显著" && text.slice(span.start, span.start + 3) === "显著性") {
         return false;
       }
@@ -911,7 +935,7 @@ function analyzeBlock(block, profile, allIssues, previousClaims) {
     });
     if (vagueSpans.length > 0) {
       const terms = unique(vagueSpans.map((s) => s.text)).slice(0, 2);
-      add("vague", "medium", 0.78, en ? "Vague wording" : "表达信号", en ? `"${terms.join(", ")}" needs concrete bounds` : `“${terms.join("、")}”需要落地`, en ? "These modifiers indicate direction or scale without specifying metrics, scope, or constraints." : "这些词表达了方向，却没有说明范围、指标或限制条件。", en ? "Replace with an observable action, metric, or explicit boundary condition." : "替换成可观察的动作或数字，必要时补充边界。", en ? "Broad intensifiers are treated as review signals rather than errors." : "Humanizer 将类似表达视为“信号”，不是错误；这里保留原文，只提醒作者做一次具体化检查。", vagueSpans);
+      add("vague", academic ? "low" : "medium", 0.78, en ? "Vague wording" : "表达信号", en ? `"${terms.join(", ")}" needs concrete bounds` : `“${terms.join("、")}”需要落地`, en ? "These modifiers indicate direction or scale without specifying metrics, scope, or constraints." : "这些词表达了方向，却没有说明范围、指标或限制条件。", en ? "Replace with an observable action, metric, or explicit boundary condition." : "替换成可观察的动作或数字，必要时补充边界。", en ? "Broad intensifiers are treated as review signals rather than errors." : "Humanizer 将类似表达视为“信号”，不是错误；这里保留原文，只提醒作者做一次具体化检查。", vagueSpans);
     }
     const toneSpans = matchBilingual(text, ZH_TONE_PATTERNS, EN_TONE_PATTERNS);
     if (toneSpans.length > 0) {
@@ -928,18 +952,27 @@ function analyzeBlock(block, profile, allIssues, previousClaims) {
       text: enPronounMatch[0].split(/\s+/)[0]
     }
   ] : [];
-  if (pronounSpans.length > 0) {
+  if (pronounSpans.length > 0 && !/^(?:这一|这些|该|上述)(?:例子|例|方法|模型|过程|任务|问题|研究|数据|结果|实验|现象|假设|结论|方案|系统)/.test(firstSentence)) {
     add("pronoun", "low", 0.72, en ? "Ambiguous pronoun" : "指代不明", en ? `Leading pronoun "${pronounSpans[0].text}" may lack a clear referent` : `“${pronounSpans[0].text}”没有明确指向`, en ? "Starting a paragraph with a bare pronoun forces readers to guess what entity it refers to." : "句子一开始就使用代词，读者还没有足够上下文判断它指的是哪个对象。", en ? "Name the concrete noun or place the pronoun after its antecedent." : "把代词换成名词，或把它放到已经出现过的对象之后。", en ? "Technical prose should keep paragraph openings self-contained." : "技术文档和方案需要让读者无需回读就知道每个代词指向什么。", pronounSpans);
   }
   const driftLengthLimit = en ? 420 : 180;
   if (sentences.length >= 3 || text.length > driftLengthLimit) {
     const firstTokens = meaningfulTokens(firstSentence);
     const detached = sentences.slice(1).filter((sentence) => overlap(firstTokens, meaningfulTokens(sentence)) < 0.15);
-    if (detached.length >= 1) {
-      add("drift", "medium", 0.74, en ? "Topic drift" : "段落结构", en ? "Paragraph may mix multiple unrelated topics" : "这段可能承载了多个主题", en ? "Later sentences share few key terms with the opening topic sentence." : "前后句没有共享足够的关键名词，读者需要自己猜它们为什么放在同一段。", en ? "Broaden the topic sentence or split into two focused paragraphs with an explicit transition." : "让段首中心句覆盖后面的句子，或拆成两个段落并补上关系。", en ? "Paragraph guidelines recommend one clear topic per paragraph led by its topic sentence." : "阮一峰和 Google 的段落建议都强调单段单主题，并把中心句放在段首。", sentences.slice(1).flatMap((sentence) => matchesZh(text, meaningfulTokens(sentence).slice(0, 2))).slice(0, 4));
+    const shares = (a, b) => {
+      const words = new Set(meaningfulTokens(a));
+      return meaningfulTokens(b).some((w) => words.has(w));
+    };
+    const split = academic ? sentences.findIndex((v, i) => i >= 2 && i + 1 < sentences.length && shares(sentences[i - 2], sentences[i - 1]) && shares(v, sentences[i + 1]) && !shares(sentences.slice(i - 2, i).join(" "), v + " " + sentences[i + 1]) && !/^(?:例如|比如|以.+为例|为此|一方面|另一方面|相比之下|然而|for example)/i.test(v)) : -1;
+    if (academic ? split >= 0 : detached.length >= 1) {
+      add("drift", academic ? "low" : "medium", 0.74, en ? "Topic drift" : "段落结构", en ? "Paragraph may mix multiple unrelated topics" : "这段可能承载了多个主题", en ? "Later sentences share few key terms with the opening topic sentence." : "前后句没有共享足够的关键名词，读者需要自己猜它们为什么放在同一段。", en ? "Broaden the topic sentence or split into two focused paragraphs with an explicit transition." : "让段首中心句覆盖后面的句子，或拆成两个段落并补上关系。", en ? "Paragraph guidelines recommend one clear topic per paragraph led by its topic sentence." : "阮一峰和 Google 的段落建议都强调单段单主题，并把中心句放在段首。", academic ? [{
+        start: text.indexOf(sentences[split]),
+        end: text.indexOf(sentences[split]) + sentences[split].length,
+        text: sentences[split]
+      }] : sentences.slice(1).flatMap((sentence) => matchesZh(text, meaningfulTokens(sentence).slice(0, 2))).slice(0, 4));
     }
   }
-  if (profile === "technical") {
+  if (profile === "technical" || academic) {
     const unformattedNumberSpans = [
       ...text.matchAll(/(?<![\d,.:/])\d{4,}(?![\d,.])/g)
     ].filter((m) => {
@@ -969,17 +1002,7 @@ function analyzeBlock(block, profile, allIssues, previousClaims) {
       add("number", "low", 0.76, en ? "Numeric range" : "数字范围", en ? "Numeric range may be missing units" : "范围两端可能缺少单位", en ? "A numeric range without explicit units can leave the scale ambiguous." : "范围表达如果只有一端带单位，读者容易不确定两边的量纲。", en ? "Attach units to the range clearly (e.g., 67%–89%)." : "让范围两端都带上单位，例如 67%～89%。", en ? "Technical writing conventions prefer explicit units on numeric ranges." : "阮一峰规范建议范围两端都标明单位或百分号。", rangeSpans);
     }
     const referenceSpans = [
-      ...matchesZh(text, ["据", "来源", "引用", "研究", "官方"]).filter((span) => {
-        if (span.start >= text.length - 1)
-          return false;
-        if (span.text === "来源") {
-          const ctx = text.slice(Math.max(0, span.start - 2), span.end + 2);
-          if (/(?:模型来源|数据来源|来源核验|来源归属|来源证据|来源记录|来源元数据|来源识别|来源追溯)/.test(ctx)) {
-            return false;
-          }
-        }
-        return true;
-      }),
+      ...Array.from(text.matchAll(/(?:已有|现有|相关|前人|先前|以往|既有|近期|多项|部分|其他|早期|国外|国内)研究|(?<!本文|本项|这项|本次|本|该)研究(?:表明|显示|指出|发现)|(?<![证数依工根])(?:据|根据)(?:[^。；，！？\n]{0,14}?)(?:报告|文献|调查|统计资料|官方数据)|官方(?:文档|公告|报告|统计)|(?:引用|援引)(?:了|自)|等人(?:发现|提出|指出|认为)/gu), (m) => ({ start: m.index, end: m.index + m[0].length, text: m[0] })),
       ...matchEnglishPhrases(text, [
         "according to",
         "prior work",
@@ -988,7 +1011,7 @@ function analyzeBlock(block, profile, allIssues, previousClaims) {
         "official docs"
       ])
     ];
-    if (referenceSpans.length > 0 && !numericCitation.test(text) && !/https?:\/\/|\[[^\]]+\]\([^)]*\)|\\cite\{|参考文献|脚注/.test(text)) {
+    if (referenceSpans.length > 0 && !numericCitation.test(text) && !authorYear.test(text) && !/https?:\/\/|\[[^\]]+\]\([^)]*\)|\\cite\{|参考文献|脚注/.test(text)) {
       add("reference", "medium", 0.68, en ? "Untraceable citation" : "引用缺口", en ? "Mentions an external source without a traceable link or citation" : "提到了来源，但没有留下可追溯链接", en ? "The text appeals to a report, study, or official source without a link or citation marker." : "这段借用了研究、报告或官方信息，却没有给读者一个可以回看的出处。", en ? "Add a URL, citation key (e.g. [1]), or explicit source title." : "补一个链接、文献名或明确的来源说明。", en ? "Third-party claims in technical documents should be traceable." : "技术文档规范要求第三方内容标明出处，引用应当能被读者追溯。", referenceSpans);
     }
   }
@@ -1015,14 +1038,16 @@ function finalizeProseAnalysis(blocks, fullText, profile) {
     paragraphs: paragraphs.length,
     headings: blocks.filter((block) => block.kind === "heading").length,
     lists: blocks.filter((block) => block.kind === "list").length,
-    claims: paragraphs.filter((block) => hasClaimSignal(block.text)).length,
-    evidence: paragraphs.filter((block) => hasEvidenceSignal(block.text)).length,
-    bridges: paragraphs.filter((block) => hasBridgeSignal(block.text)).length,
-    cited: paragraphs.filter((block) => numericCitation.test(block.text) || /https?:\/\/|\[[^\]]+\]\([^)]*\)|\\cite\{|来源|引用|参考文献/.test(block.text)).length,
+    claims: paragraphs.filter((block) => hasClaimSignal(assertionsOnly(block.sentences))).length,
+    evidence: paragraphs.filter((block) => hasEvidenceSignal(assertionsOnly(block.sentences))).length,
+    bridges: paragraphs.filter((block) => hasBridgeSignal(assertionsOnly(block.sentences))).length,
+    cited: paragraphs.filter((block) => numericCitation.test(block.text) || authorYear.test(block.text) || /https?:\/\/|\[[^\]]+\]\([^)]*\)|\\cite\{|参考文献/.test(block.text)).length,
     words: meaningfulTokens(fullText).length
   };
+  const weight = { high: 0, medium: 1, low: 2 };
+  issues.sort((a, b) => weight[a.severity] - weight[b.severity] || b.confidence - a.confidence);
   const penalty = issues.reduce((sum, issue) => sum + (issue.severity === "high" ? 13 : issue.severity === "medium" ? 8 : 4) * issue.confidence, 0);
-  const score = blocks.length === 0 ? 0 : Math.max(35, Math.min(98, Math.round(100 - penalty)));
+  const score = profile === "academic" ? null : paragraphs.length === 0 ? 0 : Math.max(0, Math.round(100 - penalty / paragraphs.length));
   return {
     version: "0.5",
     profile,
@@ -1091,7 +1116,7 @@ var allowedBlockKinds = new Set([
   "quote",
   "code"
 ]);
-var allowedProseProfiles = new Set(["balanced", "logic", "technical", "off"]);
+var allowedProseProfiles = new Set(["balanced", "logic", "technical", "academic", "off"]);
 var allowedRelations = new Set([
   "builds_on",
   "continues",
@@ -1475,6 +1500,8 @@ function analyzeManuscript(input, options = {}) {
       }
     }
   }
+  const priority = (f) => f.severity === "error" ? 0 : f.severity === "info" ? 5 : f.prose_kind === "evidence" || f.prose_kind === "causal" ? 1 : f.prose_kind === "reference" || f.layer === "structure" ? 2 : 3;
+  findings.sort((a, b) => priority(a) - priority(b));
   return {
     findings,
     nodes,
@@ -2307,7 +2334,7 @@ function inferDensity(text, blockKind, sectionTitle) {
   if (/^(?:接下来|下面|下一节|此外，我们先|next,|in the next|moving on|transition)/i.test(text) && text.length < 140) {
     return "transition";
   }
-  if (/(?:例如|比如|举例|案例|实测|样本|实验|对照|for example|e\.g\.|benchmark|experiment|worked example)/i.test(text) || /\d+(?:\.\d+)?%/.test(text) && text.length < 260) {
+  if (/(?:例如|比如|举例|案例|为例|的例子|实测|样本|实验|对照|for example|e\.g\.|benchmark|experiment|worked example)/i.test(text) || /\d+(?:\.\d+)?%/.test(text) && text.length < 260) {
     return "example";
   }
   if (/(?:证明|推导|定理|引理|公式|方程|theorem|lemma|proof|derivation|\$\$)/i.test(text)) {
@@ -3221,7 +3248,7 @@ function compareToBlueprint(exemplarSource, targetSource, options = {}) {
   const refParity = exemplar.telemetry.cross_refs > 0 ? Math.min(1, target.telemetry.cross_refs / exemplar.telemetry.cross_refs) * 10 : 0;
   const orderPenalty = Math.min(12, orderInversions.reduce((sum, inv) => sum + (inv.severity === "P0" ? 5 : inv.severity === "P1" ? 3 : 1), 0));
   const applicableWeight = (exemplar.moves.length > notApplicable ? 75 : 0) + (exemplar.telemetry.code_blocks ? 15 : 0) + (exemplar.telemetry.cross_refs ? 10 : 0);
-  const alignmentScore = !applicableWeight ? null : Math.max(0, Math.min(100, Math.round((moveScore + codeParity + refParity) * 100 / applicableWeight - orderPenalty)));
+  const alignmentScore = options.proseProfile === "academic" || !applicableWeight ? null : Math.max(0, Math.min(100, Math.round((moveScore + codeParity + refParity) * 100 / applicableWeight - orderPenalty)));
   const p0p1Zh = actions.filter((a) => a.priority === "P0" || a.priority === "P1").map((a, i) => `${i + 1}. [${a.priority}] ${a.title_zh}：${a.detail_zh}`).join(`
 `);
   const optNoteZh = optionalMoves.length ? `
@@ -3912,7 +3939,7 @@ var RULE_CATALOG = [
     code: "PROSE_EVIDENCE_GAP",
     layer: "prose",
     severity: "warning",
-    profiles: ["balanced", "logic", "technical"],
+    profiles: ["balanced", "logic", "technical", "academic"],
     titleZh: "观点缺少可核验依据",
     titleEn: "Claim lacks verifiable evidence",
     descriptionZh: "段落包含结论或建议词，但附近未出现样本、指标、实验或引用。",
@@ -3922,7 +3949,7 @@ var RULE_CATALOG = [
     code: "PROSE_CAUSAL_JUMP",
     layer: "prose",
     severity: "warning",
-    profiles: ["balanced", "logic", "technical"],
+    profiles: ["balanced", "logic", "technical", "academic"],
     titleZh: "因果/结论推理跳步",
     titleEn: "Causal bridge jump",
     descriptionZh: "使用因果或结论连接词（因此/所以/Therefore），但缺少支撑步骤或证据。",
@@ -3932,7 +3959,7 @@ var RULE_CATALOG = [
     code: "PROSE_TOPIC_DRIFT",
     layer: "prose",
     severity: "warning",
-    profiles: ["balanced", "logic", "technical"],
+    profiles: ["balanced", "logic", "technical", "academic"],
     titleZh: "段落可能存在主题漂移",
     titleEn: "Possible topic drift",
     descriptionZh: "长段落后续句与段首中心句共享关键词过少。",
@@ -3942,7 +3969,7 @@ var RULE_CATALOG = [
     code: "PROSE_VAGUE_WORDING",
     layer: "prose",
     severity: "warning",
-    profiles: ["balanced", "technical"],
+    profiles: ["balanced", "technical", "academic"],
     titleZh: "宽泛修饰语缺少边界",
     titleEn: "Vague wording needs bounds",
     descriptionZh: "包含“显著/赋能/significantly/seamlessly”等缺乏指标或边界的修饰词。",
@@ -3952,7 +3979,7 @@ var RULE_CATALOG = [
     code: "PROSE_REFERENCE_GAP",
     layer: "prose",
     severity: "warning",
-    profiles: ["technical"],
+    profiles: ["technical", "academic"],
     titleZh: "外部引用缺少可追溯出处",
     titleEn: "Untraceable citation",
     descriptionZh: "提及报告、研究或官方来源，但缺少 URL 或引文标记。",
@@ -3962,7 +3989,7 @@ var RULE_CATALOG = [
     code: "PROSE_AMBIGUOUS_PRONOUN",
     layer: "prose",
     severity: "info",
-    profiles: ["balanced", "logic", "technical"],
+    profiles: ["balanced", "logic", "technical", "academic"],
     titleZh: "段首代词指代不明",
     titleEn: "Ambiguous leading pronoun",
     descriptionZh: "段首以裸代词开头，缺少清晰先行词。",
@@ -3972,7 +3999,7 @@ var RULE_CATALOG = [
     code: "PROSE_DUPLICATE_CLAIM",
     layer: "prose",
     severity: "info",
-    profiles: ["balanced", "logic", "technical"],
+    profiles: ["balanced", "logic", "technical", "academic"],
     titleZh: "相近结论重复出现",
     titleEn: "Duplicate claim",
     descriptionZh: "段首结论与前文高度重复，未提供新依据。",
@@ -3982,7 +4009,7 @@ var RULE_CATALOG = [
     code: "PROSE_NUMBER_FORMAT",
     layer: "prose",
     severity: "info",
-    profiles: ["technical"],
+    profiles: ["technical", "academic"],
     titleZh: "数字格式或范围单位提示",
     titleEn: "Number format or range unit",
     descriptionZh: "四位以上数字未加千分位，或数字范围缺少明确单位。",
@@ -3992,7 +4019,7 @@ var RULE_CATALOG = [
     code: "PROSE_TEMPLATE_TONE",
     layer: "prose",
     severity: "info",
-    profiles: ["balanced", "technical"],
+    profiles: ["balanced", "technical", "academic"],
     titleZh: "模板化铺垫表达",
     titleEn: "Stock filler phrasing",
     descriptionZh: "包含“总的来说/值得注意的是/It is worth noting”等铺垫词，仅作克制提醒。",
@@ -4201,7 +4228,7 @@ var manuscript_ir_0_2_0_schema_default = {
         max_new_concepts_per_node: { type: "integer", minimum: 1 },
         max_abstract_streak: { type: "integer", minimum: 1 },
         prose_profile: {
-          enum: ["balanced", "logic", "technical", "off"]
+          enum: ["balanced", "logic", "technical", "academic", "off"]
         },
         check_mission: { type: "boolean" }
       },
@@ -4324,7 +4351,7 @@ var report_0_3_0_schema_default = {
     source: { type: "string" },
     generated_at: { type: "string" },
     ir_version: { type: "string" },
-    prose_profile: { enum: ["balanced", "logic", "technical", "off"] },
+    prose_profile: { enum: ["balanced", "logic", "technical", "academic", "off"] },
     summary: {
       type: "object",
       additionalProperties: false,
@@ -4405,8 +4432,8 @@ var report_0_3_0_schema_default = {
       required: ["version", "profile", "score", "paragraphs", "blocks", "issues", "metrics"],
       properties: {
         version: { type: "string" },
-        profile: { enum: ["balanced", "logic", "technical"] },
-        score: { type: "integer", minimum: 0, maximum: 100 },
+        profile: { enum: ["balanced", "logic", "technical", "academic"] },
+        score: { type: ["integer", "null"], minimum: 0, maximum: 100 },
         paragraphs: { type: "array" },
         blocks: { type: "array" },
         issues: { type: "array" },
@@ -4726,9 +4753,9 @@ var MCP_TOOLS = [
         },
         profile: {
           type: "string",
-          enum: ["balanced", "logic", "technical", "off"],
+          enum: ["balanced", "logic", "technical", "academic", "off"],
           default: "balanced",
-          description: "Prose linting profile. Use 'technical' for RFCs/papers with numbers and citations, 'logic' for strict argument-only checks, or 'off' for deterministic IR structure only."
+          description: "Prose linting profile. Use 'academic' for papers or 'technical' for RFCs with numbers and citations, 'logic' for strict argument-only checks, or 'off' for deterministic IR structure only."
         },
         layer: {
           type: "string",
@@ -4777,7 +4804,7 @@ var MCP_TOOLS = [
         },
         profile: {
           type: "string",
-          enum: ["balanced", "logic", "technical", "off"],
+          enum: ["balanced", "logic", "technical", "academic", "off"],
           default: "balanced",
           description: "Default prose_profile embedded in the compiled IR analysis config."
         }
@@ -4846,7 +4873,7 @@ var MCP_TOOLS = [
         },
         profile: {
           type: "string",
-          enum: ["balanced", "logic", "technical", "off"],
+          enum: ["balanced", "logic", "technical", "academic", "off"],
           default: "balanced"
         }
       },
@@ -4872,7 +4899,7 @@ var MCP_TOOLS = [
         },
         profile: {
           type: "string",
-          enum: ["all", "balanced", "logic", "technical"],
+          enum: ["all", "balanced", "logic", "technical", "academic"],
           default: "all"
         }
       },
@@ -4950,7 +4977,7 @@ var MCP_TOOLS = [
         },
         profile: {
           type: "string",
-          enum: ["balanced", "logic", "technical", "off"],
+          enum: ["balanced", "logic", "technical", "academic", "off"],
           default: "balanced"
         }
       },
@@ -4996,7 +5023,7 @@ var MCP_TOOLS = [
         },
         profile: {
           type: "string",
-          enum: ["balanced", "logic", "technical", "off"],
+          enum: ["balanced", "logic", "technical", "academic", "off"],
           default: "balanced"
         }
       },
@@ -5084,7 +5111,7 @@ var MCP_PROMPTS = [
       },
       {
         name: "profile",
-        description: "Prose profile: balanced, logic, technical, or off (default: balanced).",
+        description: "Prose profile: balanced, logic, technical, academic, or off (default: balanced).",
         required: false
       }
     ]
@@ -5176,7 +5203,7 @@ var MCP_PROMPTS = [
 ];
 var AGENT_WORKFLOW_GUIDE = `# Manuscript IR Linter — Conservative Agent Review Workflow
 
-1. Run \`lint_manuscript\` with \`profile: "technical"\` for RFCs/papers or \`profile: "balanced"\` for general drafts.
+1. Run \`lint_manuscript\` with \`profile: "technical"\` for RFCs, \`profile: "academic"\` for papers or \`profile: "balanced"\` for general drafts.
 2. Triage \`layer: "structure"\` \`error\` findings first (concept ordering, dependency cycles, hierarchy errors, broken references).
 3. Review \`layer: "structure"\` warnings next (\`BANNED_ALIAS_USED\`, \`PROMISE_UNFULFILLED\`, \`SCOPE_JUMP\`, \`ABSTRACT_STREAK\`, \`CONCEPT_LOAD_HIGH\`).
 4. Review \`layer: "prose"\` findings (\`PROSE_EVIDENCE_GAP\`, \`PROSE_CAUSAL_JUMP\`, \`PROSE_TOPIC_DRIFT\`, \`PROSE_REFERENCE_GAP\`). Treat heuristic prose prompts as questions for the author, never proof of a logical fallacy.
@@ -5312,7 +5339,7 @@ async function callTool(name, args = {}) {
     }
     if (name === "list_rules") {
       const layer = args.layer === "structure" || args.layer === "prose" ? args.layer : "all";
-      const profile = args.profile === "balanced" || args.profile === "logic" || args.profile === "technical" ? args.profile : "all";
+      const profile = args.profile === "balanced" || args.profile === "logic" || args.profile === "technical" || args.profile === "academic" ? args.profile : "all";
       const rules = RULE_CATALOG.filter((r) => (layer === "all" || r.layer === layer) && (profile === "all" || r.profiles.includes("all") || r.profiles.includes(profile)));
       const payload = { count: rules.length, rules };
       return {
@@ -5744,7 +5771,7 @@ Options:
   --section <title>               For LaTeX files, extract only the matching \\section{...} (e.g. 实践与应用)
   --optional <moves>              Comma-separated optional MoveKinds to mark N/A if absent (e.g. interactive_demo,calibration)
   --no-frontend                   Shorthand for --optional interactive_demo (for toolkits without a web UI)
-  --profile <balanced|logic|technical|off>
+  --profile <balanced|logic|technical|academic|off>
                                   Prose argument check profile (default: balanced)
   --layer <all|structure|prose>   Filter findings by layer (default: all)
   --min-severity <info|warning|error>

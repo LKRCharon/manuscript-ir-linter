@@ -77,10 +77,10 @@ const MCP_TOOLS = [
         },
         profile: {
           type: "string",
-          enum: ["balanced", "logic", "technical", "off"],
+          enum: ["balanced", "logic", "technical", "academic", "off"],
           default: "balanced",
           description:
-            "Prose linting profile. Use 'technical' for RFCs/papers with numbers and citations, 'logic' for strict argument-only checks, or 'off' for deterministic IR structure only.",
+            "Prose linting profile. Use 'academic' for papers or 'technical' for RFCs with numbers and citations, 'logic' for strict argument-only checks, or 'off' for deterministic IR structure only.",
         },
         layer: {
           type: "string",
@@ -131,7 +131,7 @@ const MCP_TOOLS = [
         },
         profile: {
           type: "string",
-          enum: ["balanced", "logic", "technical", "off"],
+          enum: ["balanced", "logic", "technical", "academic", "off"],
           default: "balanced",
           description: "Default prose_profile embedded in the compiled IR analysis config.",
         },
@@ -202,7 +202,7 @@ const MCP_TOOLS = [
         },
         profile: {
           type: "string",
-          enum: ["balanced", "logic", "technical", "off"],
+          enum: ["balanced", "logic", "technical", "academic", "off"],
           default: "balanced",
         },
       },
@@ -229,7 +229,7 @@ const MCP_TOOLS = [
         },
         profile: {
           type: "string",
-          enum: ["all", "balanced", "logic", "technical"],
+          enum: ["all", "balanced", "logic", "technical", "academic"],
           default: "all",
         },
       },
@@ -312,7 +312,7 @@ const MCP_TOOLS = [
         },
         profile: {
           type: "string",
-          enum: ["balanced", "logic", "technical", "off"],
+          enum: ["balanced", "logic", "technical", "academic", "off"],
           default: "balanced",
         },
       },
@@ -360,7 +360,7 @@ const MCP_TOOLS = [
         },
         profile: {
           type: "string",
-          enum: ["balanced", "logic", "technical", "off"],
+          enum: ["balanced", "logic", "technical", "academic", "off"],
           default: "balanced",
         },
       },
@@ -456,7 +456,7 @@ const MCP_PROMPTS = [
       },
       {
         name: "profile",
-        description: "Prose profile: balanced, logic, technical, or off (default: balanced).",
+        description: "Prose profile: balanced, logic, technical, academic, or off (default: balanced).",
         required: false,
       },
     ],
@@ -553,7 +553,7 @@ const MCP_PROMPTS = [
 
 const AGENT_WORKFLOW_GUIDE = `# Manuscript IR Linter — Conservative Agent Review Workflow
 
-1. Run \`lint_manuscript\` with \`profile: "technical"\` for RFCs/papers or \`profile: "balanced"\` for general drafts.
+1. Run \`lint_manuscript\` with \`profile: "technical"\` for RFCs, \`profile: "academic"\` for papers or \`profile: "balanced"\` for general drafts.
 2. Triage \`layer: "structure"\` \`error\` findings first (concept ordering, dependency cycles, hierarchy errors, broken references).
 3. Review \`layer: "structure"\` warnings next (\`BANNED_ALIAS_USED\`, \`PROMISE_UNFULFILLED\`, \`SCOPE_JUMP\`, \`ABSTRACT_STREAK\`, \`CONCEPT_LOAD_HIGH\`).
 4. Review \`layer: "prose"\` findings (\`PROSE_EVIDENCE_GAP\`, \`PROSE_CAUSAL_JUMP\`, \`PROSE_TOPIC_DRIFT\`, \`PROSE_REFERENCE_GAP\`). Treat heuristic prose prompts as questions for the author, never proof of a logical fallacy.
@@ -741,7 +741,7 @@ async function callTool(
       const profile =
         args.profile === "balanced" ||
         args.profile === "logic" ||
-        args.profile === "technical"
+        args.profile === "technical" || args.profile === "academic"
           ? args.profile
           : "all";
       const rules = RULE_CATALOG.filter(

@@ -12,6 +12,12 @@
 
 </div>
 
+## 学术论文 / Academic review
+
+Run `node bin/manuscript-ir-linter.mjs lint --profile academic --json paper.md` or choose Academic in the browser or MCP. Use [annotated introductions](docs/intro-review.md) to compare research questions and transitions.
+
+学术模式将证据和推理问题排在措辞之前。纯问句不按结论检查，显式外部归因仍需引用。主题变化只提示连续两组句子间的词汇断裂。措辞提示供复核，不能据此推断论证质量。此模式的语言及通用范本对齐分数均为 null。其他模式的语言分数改为按正文段数归一的启发式扣分，不能与旧版直接比较。仅统计明示引文标记，不能确认文献支持主张。旧版报告读取器须允许 prose.score 为空。
+
 ## v0.7.1 · 学位论文工作流 / Thesis workflow
 
 [PDF 书签导入与章节对照](docs/thesis-workflow.md) · [跨章数值回查 / Metric review](scripts/claim-review.mjs) · [更新记录 / Changes](CHANGELOG.md)

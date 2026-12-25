@@ -15,7 +15,7 @@
         "max_new_concepts_per_node": { "type": "integer", "minimum": 1 },
         "max_abstract_streak": { "type": "integer", "minimum": 1 },
         "prose_profile": {
-          "enum": ["balanced", "logic", "technical", "off"]
+          "enum": ["balanced", "logic", "technical", "academic", "off"]
         },
         "check_mission": { "type": "boolean" }
       },
