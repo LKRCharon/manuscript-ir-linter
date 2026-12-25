@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.1 - 2026-12-25
+
+MIL 0.7.1 improves thesis review and PDF imports. / 本版改进了学位论文导入和跨章复核。
+
+- #1 保留中英文列表及中文摘要分项的独立位置。List items now keep their own locations.
+- #2 支持连续与组合数字引文。Recognize grouped numeric citations.
+- #3 新增可选本地 PDF 书签导入脚本及学位论文工作流。Optional local PDF outline importer and thesis workflow.
+- #4 新增同一稿件内的指标短语回查脚本。Review repeated metric phrases across sections.
+
+列表分块可能改变节点编号，建议重建旧快照。数字差异需要人工复核。Rebuild snapshots after segmentation changes. Metric differences require review.
+
 ## 0.6.0 - 2026-12-18
 
 ### 中文

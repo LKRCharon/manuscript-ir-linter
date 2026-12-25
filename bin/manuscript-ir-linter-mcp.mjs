@@ -3788,7 +3788,7 @@ var sha256 = /* @__PURE__ */ createHasher(() => new SHA256);
 // node_modules/@noble/hashes/esm/sha256.js
 var sha2562 = sha256;
 // package.json
-var version = "0.7.0";
+var version = "0.7.1";
 
 // src/binding.ts
 var digest = (text) => bytesToHex(sha2562(text));
