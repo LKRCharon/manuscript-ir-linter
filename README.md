@@ -12,6 +12,10 @@
 
 </div>
 
+## v0.7.1 · 学位论文工作流 / Thesis workflow
+
+[PDF 书签导入与章节对照](docs/thesis-workflow.md) · [跨章数值回查 / Metric review](scripts/claim-review.mjs) · [更新记录 / Changes](CHANGELOG.md)
+
 ## v0.7.0 · 文稿逻辑回归 / Manuscript Regression Testing
 
 中文：新增本地快照与差异检查。运行 `mil snapshot` 保存基线，修改后运行 `mil check --only-new manuscript.md`，或用 `mil diff --base old.md --head new.md` 比较两个文件。当前确定性规则覆盖重复数值声明、概念定义删除、显式证据依赖断裂、章节承诺删除和适用范围条件删除。证据充分性与语义作用域扩大仍列为后续待核查项。
