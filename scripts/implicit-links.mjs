@@ -75,11 +75,19 @@ export function links(packet,anchors,body){
       // An endpoint can itself state a connection. Never use its self-overlap.
       if(endpoint&&!u.signals.some(k=>["carry","switch","dimensions"].includes(k)))continue;
       if(!both && (u.score<2||!(left.length+right.length)))continue;
-      const weight=u.score+(endpoint?0:Math.min(3,left.length)+Math.min(3,right.length)+(both?2:0));
+      // A broad survey sentence can outscore the actual link. Reserve room for
+      // transitions that name an evaluation limit or a concrete change of setting.
+      const moves=/推广到|不再适用|上述挑战|还需要.{1,16}以适应|既无法/.test(u.text);
+      const weight=u.score+(moves?3:0)+(endpoint?0:Math.min(3,left.length)+Math.min(3,right.length)+(both?2:0));
       ranks.push({weight,candidate:visible(u,{left:endpoint&&u.id===l.id?[]:left,right:endpoint&&u.id===r.id?[]:right,endpoint})});
     }
-    return {left:l.id,right:r.id,shared:intersect(l.words,r.words),status:"REVIEW_REQUIRED",
-      candidates:ranks.sort((a,b)=>b.weight-a.weight).slice(0,3).map(x=>x.candidate)};
+    const ranked=ranks.sort((a,b)=>b.weight-a.weight).map(x=>x.candidate);
+    // Include an independent discourse cue if it connects to either endpoint.
+    const chosen=ranked.slice(0,3);
+    const extra=ranked.find(x=>result.automatic.some(a=>a.id===x.id) && !chosen.includes(x));
+    if(extra && chosen.length===3 && !chosen.some(x=>result.automatic.some(a=>x.id===a.id)))
+      chosen[2]=extra;
+    return {left:l.id,right:r.id,shared:intersect(l.words,r.words),status:"REVIEW_REQUIRED",candidates:chosen};
   });
   return result;
 }
