@@ -20888,6 +20888,11 @@ function extractLogicBlueprint(source, options = {}) {
   const sectionTitleOf = (rec) => {
     let p = rec.parentId ? analysis.nodeById.get(rec.parentId) : undefined;
     while (p) {
+      if (sourceKind === "markdown" && p.node.kind === "section" && p.node.line_start === undefined && p.parentId) {
+        const chapter = analysis.nodeById.get(p.parentId)?.node;
+        if (chapter?.kind === "chapter" && chapter.line_start !== undefined && chapter.title)
+          return chapter.title;
+      }
       if (p.node.kind === "section" || p.node.kind === "chapter") {
         return p.node.title || p.id;
       }

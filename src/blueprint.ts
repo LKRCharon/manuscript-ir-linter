@@ -571,6 +571,14 @@ export function extractLogicBlueprint(
   const sectionTitleOf = (rec: NodeRecord): string => {
     let p = rec.parentId ? analysis.nodeById.get(rec.parentId) : undefined;
     while (p) {
+      // A Markdown paragraph directly under a chapter gets a synthetic
+      // section for the IR. Keep its visible chapter title in review packets.
+      if (sourceKind === "markdown" && p.node.kind === "section" &&
+          p.node.line_start === undefined && p.parentId) {
+        const chapter = analysis.nodeById.get(p.parentId)?.node;
+        if (chapter?.kind === "chapter" && chapter.line_start !== undefined && chapter.title)
+          return chapter.title;
+      }
       if (p.node.kind === "section" || p.node.kind === "chapter") {
         return p.node.title || p.id;
       }
