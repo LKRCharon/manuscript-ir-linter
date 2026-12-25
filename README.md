@@ -12,6 +12,10 @@
 
 </div>
 
+## 答辩排练
+
+运行 `node scripts/defense-demo.mjs ../hall`，用虚构案例体验反方质询、作者答辩与独立复议。[查看操作与表单](docs/defense-demo.md)。本地脚本不调用模型，审阅意见由读者提供。
+
 ## v0.7.3 · 论文复核与读者盲评
 
 本地脚本支持[研究必要性](docs/necessity.md)、[跨章过渡](docs/implicit-links.md)、[证据强度](docs/evidence-strength.md)和[定位回归](docs/anchor-regression.md)。通过[读者盲评](docs/blind-review.md)和[离线问卷](docs/reader-form.md)收集匿名复述。原稿、答卷及版本对照表请留在仓库外。
