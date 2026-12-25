@@ -50,6 +50,19 @@ export function revisionSignals(base: UnifiedAnalysisBundle, head: UnifiedAnalys
         locations: [row.id], reason: "回查原表，确认分子和分母是否属于同一批对象。若是不同对象，请分别写清计数单位。" });
     }
   }
+  // Compare marker presence on unchanged prose. Renumbering and grouped
+  // citations do not count as deletions. Ignore code and ambiguous duplicates.
+  const marker=/(?<![A-Za-z0-9_])\[[ \t]*[1-9]\d*(?:[ \t]*[-–—,，、][ \t]*[1-9]\d*)*[ \t]*\]|(?<=[A-Za-z0-9])\[[1-9]\d*\](?=[\u4e00-\u9fff（），、。,])|\\(?:cite[pt]?|autocite|parencite)\{[^}]+\}/gu;
+  const current=uniqueIndex(after,marker);
+  for(const [key,old] of uniqueIndex(before,marker)) {
+    const now=current.get(key);
+    if(!old || !now || old.text.search(marker)<0 || now.text.search(marker)>=0) continue;
+    if(!/[\u4e00-\u9fff]{3}|[a-z]{4}\s+[a-z]{3}/i.test(now.text)) continue;
+    out.push({code:"CITATION_REMOVED",severity:"warning",status:"introduced",
+      before:old.text,after:now.text,locations:["base:"+old.id,"head:"+now.id],
+      message:"原句的引文标记已消失。",
+      reason:"检查引文是否移到同段其他位置、脚注或改用作者年份制。仅在原归因仍成立时恢复来源。"});
+  }
   for (const pattern of [modal, scope]) {
     const next = uniqueIndex(after,pattern);
     for (const [key, old] of uniqueIndex(before,pattern)) {
