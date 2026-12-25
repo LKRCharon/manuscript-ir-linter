@@ -32,7 +32,7 @@
     "source": { "type": "string" },
     "generated_at": { "type": "string" },
     "ir_version": { "type": "string" },
-    "prose_profile": { "enum": ["balanced", "logic", "technical", "off"] },
+    "prose_profile": { "enum": ["balanced", "logic", "technical", "academic", "off"] },
     "summary": {
       "type": "object",
       "additionalProperties": false,
@@ -113,8 +113,8 @@
       "required": ["version", "profile", "score", "paragraphs", "blocks", "issues", "metrics"],
       "properties": {
         "version": { "type": "string" },
-        "profile": { "enum": ["balanced", "logic", "technical"] },
-        "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "profile": { "enum": ["balanced", "logic", "technical", "academic"] },
+        "score": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
         "paragraphs": { "type": "array" },
         "blocks": { "type": "array" },
         "issues": { "type": "array" },
