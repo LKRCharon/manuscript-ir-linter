@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.4 - 2026-12-26
+
+### 语义审查与独立评测
+
+- #23、#26 支持按原句核对审阅意见，比较两位审阅者的分歧，并导出修改清单。程序核对引文位置，论证是否成立仍需复核。
+- #24、#25 固定八篇外部绪论的来源，分别对照两份独立标注，报告候选位置命中情况。原文需自行选择下载。
+- #27、#28 支持按配对统计读者表现和评分分歧，导出不带规则提示和答案的编号段落。
+
+新增功能由仓库内的离线脚本提供。现有 CLI 接口不变。请把稿件、答卷及分组记录放在仓库外。
+
+### Semantic review and independent evaluation
+
+Verify quoted passages against a manuscript, compare reviews, and audit paired reader scores. The optional corpus benchmark tracks passage retrieval against two sets of annotations. Neither matching quotes nor matching annotations proves a claim.
+
 ## 0.7.3 - 2026-12-26
 
 ### 学术写作与读者复核
