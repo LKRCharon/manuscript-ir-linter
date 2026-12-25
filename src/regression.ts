@@ -1,3 +1,4 @@
+import { revisionSignals } from "./revision-signals";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -6,7 +7,7 @@ import { analyzeInput, type UnifiedAnalysisBundle } from "./index";
 export const REGRESSION_SCHEMA_VERSION = "0.1.0" as const;
 export type RegressionStatus = "introduced" | "persistent" | "resolved" | "unknown";
 export interface RegressionDiagnostic {
-  code: "NUMERIC_CLAIM_MISMATCH" | "DEFINITION_REMOVED" | "BROKEN_EVIDENCE_LINK" | "COMMITMENT_REMOVED" | "SCOPE_REMOVED";
+  code: "SUBSET_COUNT_CHANGED" | "SUBSET_EXCEEDS_TOTAL" | "QUALIFIER_REMOVED" | "CLAIM_POLARITY_CHANGED" | "NUMERIC_CLAIM_MISMATCH" | "DEFINITION_REMOVED" | "BROKEN_EVIDENCE_LINK" | "COMMITMENT_REMOVED" | "SCOPE_REMOVED";
   severity: "error" | "warning";
   status: RegressionStatus;
   message: string;
@@ -46,27 +47,42 @@ function numbers(text: string) {
   for (const m of text.matchAll(re)) out.push({ raw: m[0], value: Number(m[1]), unit: (m[2] ?? "").trim().toLowerCase(), index: m.index ?? 0 });
   return out;
 }
-function numericDiagnostics(before: string, after: string, beforeBundle: UnifiedAnalysisBundle, afterBundle: UnifiedAnalysisBundle): RegressionDiagnostic[] {
-  const b = numbers(before), a = numbers(after), result: RegressionDiagnostic[] = [];
-  const group = (text: string, x: { index: number }) => text.slice(Math.max(0, x.index - 55), x.index + 55).replace(/\d+(?:\.\d+)?/g, "#").replace(/\s+/g, " ").trim();
-  const beforeGroups = new Map<string, number[]>(), afterGroups = new Map<string, number[]>();
-  for (const x of b) { const key = `${x.unit}|${group(before, x)}`; beforeGroups.set(key, [...(beforeGroups.get(key) ?? []), x.value]); }
-  for (const x of a) { const key = `${x.unit}|${group(after, x)}`; afterGroups.set(key, [...(afterGroups.get(key) ?? []), x.value]); }
-  for (const [key, oldValues] of beforeGroups) {
-    const newValues = afterGroups.get(key); if (!newValues || oldValues.length < 2) continue;
-    const oldSet = new Set(oldValues.map(String)), newSet = new Set(newValues.map(String));
-    if ([...oldSet].some(v => !newSet.has(v)) && [...newSet].some(v => !oldSet.has(v))) {
-      result.push({ code: "NUMERIC_CLAIM_MISMATCH", severity: "error", status: "introduced", message: `A numeric claim changed while a repeated claim still carries the previous value.`, before: oldValues.join(", "), after: newValues.join(", "), locations: ["repeated-claim"], reason: `Repeated claim context ${key.slice(0, 90)} has inconsistent values across the manuscript.` });
+function numericDiagnostics(beforeBundle: UnifiedAnalysisBundle, afterBundle: UnifiedAnalysisBundle): RegressionDiagnostic[] {
+  // A unit shared across the manuscript does not establish that the metric
+  // repeats. Require an originally repeated value that still occurs after
+  // editing, a changed counterpart, and shared wording near that value.
+  const result: RegressionDiagnostic[] = [];
+  function mentions(bundle: UnifiedAnalysisBundle) {
+    const list: {value:number; unit:string; id:string; text:string; label:string}[] = [];
+    for (const {id,node} of bundle.result.nodes) {
+      if (!node.text || node.block_kind === "code") continue;
+      for (const m of numbers(node.text)) {
+        const prefix = node.text.slice(0,m.index).trim().toLowerCase()
+          .replace(/(?:\bis|\bwas|为|达到|:|：)\s*$/, "").trim();
+        const label = prefix.match(/[a-z]{3,}$|[\u4e00-\u9fff]{2,5}$/)?.[0];
+        if (label) list.push({value:m.value, unit:m.unit, id, text:node.text, label});
+      }
     }
+    return list;
   }
-  // A conservative fallback catches repeated units whose surrounding prose differs (e.g. abstract vs table).
-  const byUnit = (xs: typeof b) => xs.reduce((m, x) => m.set(x.unit, [...(m.get(x.unit) ?? []), x.value]), new Map<string, number[]>());
-  const bo = byUnit(b), an = byUnit(a);
-  for (const [unit, oldValues] of bo) {
-    const newValues = an.get(unit) ?? []; if (oldValues.length < 2 || newValues.length !== oldValues.length) continue;
-    const oldSet = new Set(oldValues.map(String)), newSet = new Set(newValues.map(String));
-    if ([...oldSet].some(v => !newSet.has(v)) || [...newSet].some(v => !oldSet.has(v)))
-      result.push({ code: "NUMERIC_CLAIM_MISMATCH", severity: "error", status: "introduced", message: `Repeated ${unit || "numeric"} claims disagree after this change.`, before: oldValues.join(", "), after: newValues.join(", "), locations: ["repeated-claim"], reason: "At least one repeated numeric value changed while another value remained unchanged. Review the linked claims." });
+  const b = mentions(beforeBundle), a = mentions(afterBundle);
+  const groups = new Map<string, typeof a>();
+  for (const x of b) {
+    const key = x.label + "|" + x.unit;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(x);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2 || new Set(group.map(x=>x.value)).size !== 1) continue;
+    const x = group[0];
+    const now = a.filter(y=>x.unit===y.unit && x.label===y.label);
+    if (now.length !== group.length || !now.some(y=>y.value===x.value)) continue;
+    for (const y of now.filter(y=>y.value!==x.value))
+      result.push({code:"NUMERIC_CLAIM_MISMATCH",severity:"error",status:"introduced",
+        message:"Repeated numeric claims now disagree for " + x.label,
+        before: String(x.value)+x.unit, after: String(y.value)+y.unit,
+        locations: [...new Set(now.map(n=>n.id))],
+        reason:"Check metric, split, unit and population before editing the repeated value."});
   }
   return result;
 }
@@ -91,7 +107,7 @@ function structuralDiagnostics(before: string, after: string, beforeBundle: Unif
 export function compareRegression(before: string, after: string, options: { beforePath?: string; afterPath?: string } = {}): RegressionReport {
   const base = analyzeInput(before, { mode: "auto", proseProfile: "off" });
   const head = analyzeInput(after, { mode: "auto", proseProfile: "off" });
-  const diagnostics = [...numericDiagnostics(before, after, base, head), ...structuralDiagnostics(before, after, base, head)];
+  const diagnostics = [...revisionSignals(base,head), ...numericDiagnostics(base, head), ...structuralDiagnostics(before, after, base, head)];
   const summary = { introduced: diagnostics.length, persistent: 0, resolved: 0, unknown: 0 };
   return { schema_version: REGRESSION_SCHEMA_VERSION, mode: "diff", base: { path: options.beforePath ?? "base", sha256: sha256(before) }, head: { path: options.afterPath ?? "head", sha256: sha256(after) }, only_new: true, diagnostics, summary };
 }
@@ -107,8 +123,8 @@ export async function checkSnapshot(snapshotPath: string, sourcePath: string, co
 export function formatRegression(report: RegressionReport, format: "text" | "json" | "markdown" = "text") {
   if (format === "json") return JSON.stringify(report, null, 2);
   const title = report.mode === "check" ? "Manuscript Regression Check" : "Manuscript Regression Report";
-  const lines = [`${title}`, `${report.diagnostics.length} new error(s) · base ${report.base?.sha256.slice(0, 12) ?? "—"} · head ${report.head.sha256.slice(0, 12)}`, ""];
+  const lines = [`${title}`, `${report.diagnostics.length} new diagnostic(s) · base ${report.base?.sha256.slice(0, 12) ?? "—"} · head ${report.head.sha256.slice(0, 12)}`, ""];
   if (!report.diagnostics.length) return lines.concat("No new regressions detected.").join("\n");
-  for (const d of report.diagnostics) lines.push(`${d.severity.toUpperCase()}  ${d.code}\n  ${d.message}\n  Why: ${d.reason}\n  Location: ${d.locations.join(", ")}`);
+  for (const d of report.diagnostics) lines.push(`${d.severity.toUpperCase()}  ${d.code}\n  ${d.message}${d.before ? "\n  Before: " + d.before : ""}${d.after ? "\n  After: " + d.after : ""}\n  Why: ${d.reason}\n  Location: ${d.locations.join(", ")}`);
   return format === "markdown" ? lines.map(x => x).join("\n") : lines.join("\n");
 }
