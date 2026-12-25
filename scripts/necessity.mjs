@@ -47,11 +47,22 @@ export function necessity(packet,objections=[]){
     // Require the constraint to name at least one anchor. Stay in the same section.
     for(const [i,a] of candidates.entries()){
       if(!a.text.includes(alternative))continue;
-      const next=candidates[i+1];
-      const pair=next && next.section===a.section ? [a,next] : [a];
-      const b=pair.find(x=>limits.test(x.text)&&x.text.includes(goal));
-      if(b && (b===a || !alt.test(b.text) || b.text.includes(alternative) || contrast.test(b.text)))
-        passages.push(b===a?[a]:pair);
+      const pair=[a];
+      for(const u of candidates.slice(i+1,i+3)){
+        // A different subject can be a confounder even when the goal matches.
+        if(u.section!==a.section || (!u.text.includes(alternative) &&
+          /另一|另外一|其他(?:方法|方案|工具|系统)|换用|改用|替代方案|相反|another (?:method|approach)/i.test(u.text)))break;
+        pair.push(u);
+      }
+      const direct=pair.findIndex(x=>limits.test(x.text)&&x.text.includes(goal)&&
+        (x===a || !alt.test(x.text) || x.text.includes(alternative) || contrast.test(x.text)));
+      // Two histories, one observable. Surface the comparison with its context.
+      const identical=pair.findIndex((x,j)=>j>0&&
+        /(?:相同|都一样|无从区分|无法区分|无法辨别|没有区别|indistinguishable)/i.test(x.text)&&
+        /无论|两种|即使|不论|哪种|whether/i.test(x.text)&&
+        pair.slice(0,j+1).some(u=>u.text.includes(goal)));
+      const end=direct>=0?direct:identical;
+      if(end>=0)passages.push(pair.slice(0,end+1));
     }
     const mentions=candidates.filter(x=>x.text.includes(alternative)).slice(0,3);
     return {alternative,goal,mentions,passages:passages.slice(0,3),
