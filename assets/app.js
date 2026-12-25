@@ -18669,6 +18669,25 @@ function isMostlyEnglish(text) {
 }
 var authorYear = /(?:\b[A-Z][a-z]+(?: et al\.?)?\s*[(（](?:19|20)\d{2}|[(（][^()（）\n]{1,32}[,，]\s*(?:19|20)\d{2}[a-z]?[)）]|\\(?:cite[pt]?|autocite|parencite)\{)/;
 var numericCitation = /\[\d+\]|(?<![\w])\[[ \t]*[1-9]\d*(?:[ \t]*[-–—,，、][ \t]*[1-9]\d*)+[ \t]*\]/;
+function externalAttributions(text) {
+  const cues = [
+    /(?:已有|现有|前人|先前|以往|既有|近期|其他|早期|国外|国内|多项)研究|实证研究(?=也?显示|表明|发现|指出)|相关研究(?!成果|进展|工作|综述|进行|的综述)|(?<![一二三四五六七八九十两\d])部分研究(?!工作)/gu,
+    /(?<!本文|本项|这项|本次|本|该)研究(?:也|已经|进一步)?(?:表明|显示|指出|发现|证明)|研究者(?:们)?(?:也|已经|曾)?(?:提出|发现|开始|发明|指出|引入|观察到|证明|认为)/gu,
+    /(?<![证数依工根])(?:据|根据)[^。；，！？\n]{0,14}?(?:报告|文献|调查|统计资料|官方数据)|官方(?:文档|公告|报告|统计)|(?:引用|援引)(?:了|自)|等人(?:发现|提出|指出|认为)/gu,
+    /(?:不少|众多|一些|已有|先前|相关|以往|现有)工作(?:也|已经|曾|初步)*(?:提出|验证|引入|采用|发现|研究|指出)|(?:模型|理论|方法|框架)(?:的)?(?:相继)?提出(?:后|使|开启|以来|[，,])|等研究相继/gu,
+    /[A-Za-z]+\s*et\s+al\.|[A-Za-z][A-Za-z0-9-]{2,}[)）]?\s*(?:指出|提出|表明|质疑|发现)|[A-Z][A-Za-z0-9-]+的相继提出/gu
+  ];
+  const spans = [];
+  for (const pattern of cues) {
+    for (const m of text.matchAll(pattern)) {
+      const start = m.index;
+      if (/(?:本[文章]|我们|本研究)[^。！？；\n]{0,10}$/.test(text.slice(Math.max(0, start - 13), start)) && !/^(已有|现有|以往|前人|相关研究)/.test(m[0]))
+        continue;
+      spans.push({ start, end: start + m[0].length, text: m[0] });
+    }
+  }
+  return mergeSpans(spans);
+}
 function analyzeBlock(block, profile, allIssues, previousClaims) {
   if (block.kind === "code" || block.kind === "heading")
     return;
@@ -18775,7 +18794,7 @@ function analyzeBlock(block, profile, allIssues, previousClaims) {
       add("number", "low", 0.76, en ? "Numeric range" : "数字范围", en ? "Numeric range may be missing units" : "范围两端可能缺少单位", en ? "A numeric range without explicit units can leave the scale ambiguous." : "范围表达如果只有一端带单位，读者容易不确定两边的量纲。", en ? "Attach units to the range clearly (e.g., 67%–89%)." : "让范围两端都带上单位，例如 67%～89%。", en ? "Technical writing conventions prefer explicit units on numeric ranges." : "阮一峰规范建议范围两端都标明单位或百分号。", rangeSpans);
     }
     const referenceSpans = [
-      ...Array.from(text.matchAll(/(?:已有|现有|相关|前人|先前|以往|既有|近期|多项|部分|其他|早期|国外|国内)研究|(?<!本文|本项|这项|本次|本|该)研究(?:表明|显示|指出|发现)|(?<![证数依工根])(?:据|根据)(?:[^。；，！？\n]{0,14}?)(?:报告|文献|调查|统计资料|官方数据)|官方(?:文档|公告|报告|统计)|(?:引用|援引)(?:了|自)|等人(?:发现|提出|指出|认为)/gu), (m) => ({ start: m.index, end: m.index + m[0].length, text: m[0] })),
+      ...externalAttributions(text),
       ...matchEnglishPhrases(text, [
         "according to",
         "prior work",
