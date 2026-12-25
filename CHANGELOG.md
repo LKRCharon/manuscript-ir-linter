@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.2 - 2026-12-25
+
+- #6, #7 保留 Markdown 章节名，增加绪论问题与过渡的人工复核。Preserve chapter labels and review annotated introductions.
+- #8 增加 CLI、Web、MCP 学术模式。Academic reports omit heuristic scores. Consumers should accept null. Other profiles normalize prose deductions by paragraph count.
+- #9, #13 对照改稿时核对限定词、结论方向、数字和引文标记。Compare scope, polarity, numeric claims and citations across revisions.
+- #10–#12 新增离线脚本，辅助定位绪论策略、章节依赖和主张依据。Offline scripts surface candidates for human review. Evidence support and chapter order require judgment.
+
+保留旧稿以便检查引文丢失。升级后请用相同模式重新生成对比基线。Keep old text for citation checks and refresh baselines with matching profiles.
+
 ## 0.7.1 - 2026-12-25
 
 MIL 0.7.1 improves thesis review and PDF imports. / 本版改进了学位论文导入和跨章复核。

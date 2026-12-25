@@ -12,7 +12,9 @@
 
 </div>
 
-## 学术论文 / Academic review
+## v0.7.2 · 学术论文 / Academic review
+
+[绪论策略](docs/intro-strategy.md) · [章节关系](docs/chapter-review.md) · [主张与证据](docs/claim-evidence.md) · [Changes](CHANGELOG.md)
 
 Run `node bin/manuscript-ir-linter.mjs lint --profile academic --json paper.md` or choose Academic in the browser or MCP. Use [annotated introductions](docs/intro-review.md) to compare research questions and transitions.
 
