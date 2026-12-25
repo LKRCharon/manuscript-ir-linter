@@ -893,7 +893,9 @@ function classifyLine(line) {
     return "heading";
   if (/^\s*>/.test(line))
     return "quote";
-  if (/^\s*(?:[-*+]\s+|\d+[.)]\s+)/.test(line))
+  if (/^\s*(?:[-*+•]\s+|\d+[.)]\s+)/.test(line))
+    return "list";
+  if (/^\s*(?:\(\d{1,3}\)|（\d{1,3}）)(?=\p{Script=Han}|\s+[\p{L}\p{N}])/u.test(line))
     return "list";
   return "paragraph";
 }
@@ -959,7 +961,7 @@ function parseBlocks(value) {
       lineStart = lineIndex + 1;
       pendingKind = lineKind;
       pending.push(line);
-    } else if (pendingKind === "heading" || pendingKind !== lineKind && lineKind === "heading") {
+    } else if (pendingKind === "heading" || lineKind === "heading" || lineKind === "list") {
       flush(offset, lineIndex);
       start = offset;
       lineStart = lineIndex + 1;
