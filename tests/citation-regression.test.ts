@@ -20,3 +20,8 @@ test("ignore indexing, intervals and code",()=>{
   }
   expect(lost("\x60\x60\x60\n示例正文[1]不作要求。\n\x60\x60\x60","示例正文不作要求。")).toBe(false);
 });
+test("citations following mixed-case method names inside ASCII parentheses",()=>{
+  expect(lost("这里选择分类指标(如TestRank[8])。","这里选择分类指标(如TestRank)。")).toBe(true);
+  expect(lost("这里选择模型(如AB-2[7])。","这里选择模型(如AB-2)。")).toBe(true);
+  expect(lost("返回数组元素 fn(arr[2])。","返回数组元素 fn(arr)。")).toBe(false);
+});
