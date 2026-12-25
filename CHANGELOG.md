@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.3 - 2026-12-26
+
+### 学术写作与读者复核
+
+- #15、#16 增加研究必要性质疑与跨章过渡候选，保留对应原句，便于核查。
+- #17、#18 增加匿名分卷、离线 HTML 问卷、匿名评分与锁分后揭盲。
+- #19、#20 区分方法复述与实验线索，按原句位置对照规则更新后新增或丢失的候选。
+
+这些能力以本地脚本提供。请把论文、答卷和分配表保存在仓库外。候选命中需要作者核对，不能代替读者反馈。
+
+### Academic review and publishing
+
+- Review specific objections and find possible links between chapters.
+- Prepare offline reading forms, mask responses for grading and reveal paired results after scores are locked.
+- Inspect evidence signals and track changes in retrieved source passages.
+- Automate GitHub tags and release notes for merged version PRs. See [the publishing guide](https://github.com/LKRCharon/manuscript-ir-linter/blob/v0.7.3/docs/release.md).
+
 ## 0.7.2 - 2026-12-25
 
 - #6, #7 保留 Markdown 章节名，增加绪论问题与过渡的人工复核。Preserve chapter labels and review annotated introductions.

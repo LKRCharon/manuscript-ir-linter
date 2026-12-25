@@ -12,6 +12,12 @@
 
 </div>
 
+## v0.7.3 · 论文复核与读者盲评
+
+本地脚本支持[研究必要性](docs/necessity.md)、[跨章过渡](docs/implicit-links.md)、[证据强度](docs/evidence-strength.md)和[定位回归](docs/anchor-regression.md)。通过[读者盲评](docs/blind-review.md)和[离线问卷](docs/reader-form.md)收集匿名复述。原稿、答卷及版本对照表请留在仓库外。
+
+[发布流程](docs/release.md) · [更新记录](CHANGELOG.md)
+
 ## v0.7.2 · 学术论文 / Academic review
 
 [绪论策略](docs/intro-strategy.md) · [章节关系](docs/chapter-review.md) · [主张与证据](docs/claim-evidence.md) · [Changes](CHANGELOG.md)
