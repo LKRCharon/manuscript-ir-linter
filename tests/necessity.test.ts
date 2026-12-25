@@ -18,3 +18,7 @@ test("empty or malformed objections fail closed",()=>{
   expect(()=>necessity(prepareDeepAuditPacket({targetContent:"hi"}),[{}])).toThrow();
   expect(()=>necessity({})).toThrow();
 });
+test("a different method sharing a goal cannot supply this limitation",()=>{
+  expect(run("我们采用签到表。另一种打卡方案无法获知到场时间。").checks[0].status).toBe("EXPLAIN_LIMIT");
+  expect(run("我们采用签到表。无论到场时间早晚，纸上记录都一样。").checks[0].status).toBe("VERIFY_LINK");
+});
