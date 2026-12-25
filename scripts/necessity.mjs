@@ -3,8 +3,8 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {review} from "./intro-review.mjs";
 
-const limits=/不能|不足|无法|难以|仍需|并不能|不再|局限|仍然|落后|遗漏|不够|有限|缺陷|需要明确|受限|瓶颈|脆弱|不适用|并不|却可能|cannot|fails? to|limited/i;
-const harm=/限制了|制约|失误|错误|风险|误认|损害|压力|负担|滞后|损失|代价|昂贵|成本|效率|耗时|混淆|瓶颈|造成|危害|误当|重复|矛盾|误判|cost|failure|harm/i;
+const limits=/要求较高|较高的要求|亟待|仍是|不能|不足|无法|难以|仍需|并不能|不再|局限|仍然|落后|遗漏|不够|有限|缺陷|需要明确|受限|瓶颈|脆弱|不适用|并不|却可能|cannot|fails? to|limited/i;
+const harm=/限制了|制约|平衡|亟需|迫切|失误|错误|风险|误认|损害|压力|负担|滞后|损失|代价|昂贵|成本|效率|耗时|混淆|瓶颈|造成|危害|误当|重复|矛盾|误判|cost|failure|harm/i;
 const alt=/已有|现有|传统|常规|直接|基线|仅凭|只需|仅用|仅靠|简单|记录|人工|当前|通常|baseline|existing|manual/i;
 const contrast=/虽然|尽管|然而|仍然|即使|却|但|不同于|however|despite/i;
 const rankRules={
@@ -30,7 +30,12 @@ export function necessity(packet,objections=[]){
       const matched=rules.map(r=>x.text.match(r)?.[0]);
       const score=matched.filter(Boolean).length+(i<pool.length*.5 ? .6 : 0)
         -(x.text.length>200 ? .5 : 0)-( /本文提出|实验表明/.test(x.text)?1:0);
-      return {...x,score,matched};
+      // Prioritize articulated consequences over mentions of an efficiency metric.
+      const consequence=/直接造成|加剧|误认|限制了|亟需|迫切|瓶颈|(?:之间的|兼顾).{0,4}平衡|损害/.test(x.text);
+      const tension=contrast.test(x.text) && /要求|优势|亟待|缺陷|即使|尽管|落后/.test(x.text);
+      const bonus=(name==="stakes"&&consequence?1.8:0)+(name==="gap"&&tension?1.5:0);
+      const weak=/结果表明|证明了|已有研究表明|取得了/.test(x.text);
+      return {...x,score:score+bonus-(weak?1:0),matched};
     }).filter(x=>x.matched[0]);
     roles[name]=scored.sort((a,b)=>b.score-a.score).slice(0,3)
       .map(({score,matched,...x})=>({...x,matched:matched.filter(Boolean)}));
