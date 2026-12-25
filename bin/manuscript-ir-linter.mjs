@@ -3,7 +3,7 @@
 // src/cli.ts
 import { readFile as readFile3, writeFile as writeFile3 } from "node:fs/promises";
 // package.json
-var version = "0.7.2";
+var version = "0.7.3";
 
 // node_modules/@noble/hashes/esm/utils.js
 /*! noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com) */
