@@ -1,0 +1,134 @@
+{
+  "d1": {
+    "units_sha256": "cfc967a092f6d13a11fff7054f635d2911dda1ba1aa1e656f2a4ed6c23249b14",
+    "stakes": [
+      "T10",
+      "T13",
+      "T11"
+    ],
+    "gap": [
+      "T34",
+      "T39",
+      "T100"
+    ],
+    "bridge": [
+      "T124",
+      "T116",
+      "T126"
+    ]
+  },
+  "d2": {
+    "units_sha256": "7fe1a0a621db5d8e909a0160536eb303e201b455dc17ede84d84740cc76fad5b",
+    "stakes": [
+      "T22",
+      "T23",
+      "T34"
+    ],
+    "gap": [
+      "T152",
+      "T114",
+      "T160"
+    ],
+    "bridge": [
+      "T148",
+      "T173"
+    ]
+  },
+  "d3": {
+    "units_sha256": "662b38a4ab207b72647c7354d6b983bd82084bd2e7dbf0d164681525d8cbd6b8",
+    "stakes": [
+      "T5",
+      "T78",
+      "T6"
+    ],
+    "gap": [
+      "T177",
+      "T216",
+      "T295"
+    ],
+    "bridge": [
+      "T246",
+      "T87",
+      "T250"
+    ]
+  },
+  "d4": {
+    "units_sha256": "33b49c843aeca2f02f8209463ba507a9c69a8df20e95a902c365114fb65deecf",
+    "stakes": [
+      "T16",
+      "T15"
+    ],
+    "gap": [
+      "T21",
+      "T17",
+      "T29"
+    ],
+    "bridge": [
+      "T24",
+      "T45",
+      "T73"
+    ]
+  },
+  "d5": {
+    "units_sha256": "b10a0bcea67f368dd77f5d35142a67e5ee2a3188576da45cd164b96aed2c38fc",
+    "stakes": [],
+    "gap": [
+      "T48",
+      "T50",
+      "T7"
+    ],
+    "bridge": [
+      "T38",
+      "T51",
+      "T66"
+    ]
+  },
+  "d6": {
+    "units_sha256": "ef24924a171e5fe159f8cb8c634075a02d60fb88e1a64b862e8169b8ca0ce5c0",
+    "stakes": [
+      "T26",
+      "T22",
+      "T6"
+    ],
+    "gap": [
+      "T31",
+      "T47",
+      "T62"
+    ],
+    "bridge": [
+      "T21",
+      "T56",
+      "T49"
+    ]
+  },
+  "d7": {
+    "units_sha256": "5ea39742213547bed57cdb70ce8301a707eeda02d48e200139bffa4751cdc441",
+    "stakes": [
+      "T16",
+      "T4"
+    ],
+    "gap": [
+      "T74",
+      "T15",
+      "T13"
+    ],
+    "bridge": [
+      "T74",
+      "T46"
+    ]
+  },
+  "d8": {
+    "units_sha256": "17725933a97e80daf374ca1e450a5dbc83b6670f7b38e2255883844b767dfadc",
+    "stakes": [],
+    "gap": [
+      "T59",
+      "T4",
+      "T8"
+    ],
+    "bridge": [
+      "T70",
+      "T72",
+      "T11"
+    ]
+  }
+}
