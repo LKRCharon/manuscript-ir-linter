@@ -530,7 +530,11 @@ function classifyLine(line: string): BlockKind {
   if (/^\s*```/.test(line)) return "code";
   if (/^\s*#{1,6}\s+/.test(line)) return "heading";
   if (/^\s*>/.test(line)) return "quote";
-  if (/^\s*(?:[-*+]\s+|\d+[.)]\s+)/.test(line)) return "list";
+  if (/^\s*(?:[-*+•]\s+|\d+[.)]\s+)/.test(line)) return "list";
+  // Chinese abstracts often omit the space after a parenthesized number.
+  // Avoid years, bare equation labels and unspaced algebra such as (1)x.
+  if (/^\s*(?:\(\d{1,3}\)|（\d{1,3}）)(?=\p{Script=Han}|\s+[\p{L}\p{N}])/u.test(line))
+    return "list";
   return "paragraph";
 }
 
@@ -595,8 +599,7 @@ export function parseBlocks(value: string): DocumentBlock[] {
       pendingKind = lineKind;
       pending.push(line);
     } else if (
-      pendingKind === "heading" ||
-      (pendingKind !== lineKind && lineKind === "heading")
+      pendingKind === "heading" || lineKind === "heading" || lineKind === "list"
     ) {
       flush(offset, lineIndex);
       start = offset;
