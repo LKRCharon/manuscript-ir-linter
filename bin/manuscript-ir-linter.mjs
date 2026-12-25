@@ -4103,7 +4103,7 @@ function revisionSignals(base, head) {
       });
     }
   }
-  const marker = /(?<![A-Za-z0-9_])\[[ \t]*[1-9]\d*(?:[ \t]*[-–—,，、][ \t]*[1-9]\d*)*[ \t]*\]|(?<=[A-Za-z0-9])\[[1-9]\d*\](?=[\u4e00-\u9fff（），、。,])|\\(?:cite[pt]?|autocite|parencite)\{[^}]+\}/gu;
+  const marker = /(?<![A-Za-z0-9_])\[[ \t]*[1-9]\d*(?:[ \t]*[-–—,，、][ \t]*[1-9]\d*)*[ \t]*\]|(?<=[A-Za-z0-9])\[[1-9]\d*\](?=[\u4e00-\u9fff（），、。,])|(?<=[A-Z][A-Za-z0-9\-]{1,36})\[[1-9]\d*\](?=\))|\\(?:cite[pt]?|autocite|parencite)\{[^}]+\}/gu;
   const current = uniqueIndex(after, marker);
   for (const [key, old] of uniqueIndex(before, marker)) {
     const now = current.get(key);
