@@ -1,4 +1,4 @@
-export type ProseProfile = "balanced" | "logic" | "technical" | "off";
+export type ProseProfile = "balanced" | "logic" | "technical" | "academic" | "off";
 export type ActiveProseProfile = Exclude<ProseProfile, "off">;
 export type ProseSeverity = "high" | "medium" | "low";
 export type ProseIssueKind =
@@ -66,7 +66,7 @@ export interface ProseMetrics {
 export interface ProseAnalysis {
   version: "0.5";
   profile: ActiveProseProfile;
-  score: number;
+  score: number | null;
   paragraphs: DocumentBlock[];
   blocks: DocumentBlock[];
   issues: ProseIssue[];
@@ -113,6 +113,13 @@ export const PROFILE_OPTIONS: ProfileOption[] = [
     descriptionEn: "Adds number formatting, range units, and traceable citation checks",
   },
   {
+    id: "academic",
+    label: "学术论文",
+    labelEn: "Academic",
+    description: "区分研究问题、引文与论断，优先核查论据，不评总分",
+    descriptionEn: "Review argument and citation signals without grading the paper",
+  },
+  {
     id: "off",
     label: "仅结构 IR",
     labelEn: "Structure IR only",
@@ -125,6 +132,7 @@ export const ACTIVE_PROFILES: ActiveProseProfile[] = [
   "balanced",
   "logic",
   "technical",
+  "academic",
 ];
 
 const STOP_WORDS = new Set(
@@ -615,10 +623,16 @@ export function parseBlocks(value: string): DocumentBlock[] {
   return blocks;
 }
 
+// Keep evidence and claim counters consistent with the reviewable statements.
+function assertionsOnly(sentences: string[]) {
+  return sentences.filter(s => !/[?？]["”’」』]*$/.test(s.trim())).join(" ");
+}
+
 function roleFor(text: string): ParagraphRole {
-  const hasClaim = hasClaimSignal(text);
-  const hasEvidence = hasEvidenceSignal(text);
-  const hasBridge = hasBridgeSignal(text);
+  const assertions = assertionsOnly(splitSentences(text));
+  const hasClaim = hasClaimSignal(assertions);
+  const hasEvidence = hasEvidenceSignal(assertions);
+  const hasBridge = hasBridgeSignal(assertions);
   if (hasClaim && hasEvidence) return "mixed";
   if (hasEvidence) return "evidence";
   if (hasBridge) return "bridge";
@@ -684,6 +698,7 @@ function isMostlyEnglish(text: string): boolean {
 
 // Preserve singleton citations. For groups, exclude zero-based intervals
 // and array subscripts. A marker alone cannot verify the evidence.
+const authorYear = /(?:\b[A-Z][a-z]+(?: et al\.?)?\s*[(（](?:19|20)\d{2}|[(（][^()（）\n]{1,32}[,，]\s*(?:19|20)\d{2}[a-z]?[)）]|\\(?:cite[pt]?|autocite|parencite)\{)/;
 const numericCitation = /\[\d+\]|(?<![\w])\[[ \t]*[1-9]\d*(?:[ \t]*[-–—,，、][ \t]*[1-9]\d*)+[ \t]*\]/;
 
 function analyzeBlock(
@@ -699,9 +714,12 @@ function analyzeBlock(
   block.role = roleFor(text);
   const en = isMostlyEnglish(text);
 
-  const hasClaim = hasClaimSignal(text);
-  const hasEvidence = hasEvidenceSignal(text);
-  const hasBridge = hasBridgeSignal(text);
+  const academic = profile === "academic";
+  // A final question must not excuse an earlier unsupported assertion.
+  const assertions = assertionsOnly(sentences);
+  const hasClaim = hasClaimSignal(assertions);
+  const hasEvidence = hasEvidenceSignal(assertions);
+  const hasBridge = hasBridgeSignal(assertions);
 
   const add = (
     kind: ProseIssueKind,
@@ -728,27 +746,31 @@ function analyzeBlock(
       spans,
     );
 
-  if (hasClaim && !hasEvidence && (sentences.length <= 2 || hasBridge)) {
+  const universal = /(?<!不能|无法|难以|尚未|未能|没有|并非|不|未)(?:彻底解决|必然导致|在所有[^。！？]{0,12}均|保证所有|完全消除|universally|guarantees? every)/gi;
+  const absolute = academic && assertions.search(universal) >= 0;
+  if (absolute || (hasClaim && !hasEvidence && (sentences.length <= 2 || hasBridge))) {
     add(
       "evidence",
       "high",
       0.9,
       en ? "Evidence gap" : "依据缺口",
-      en ? "Claim appears without verifiable evidence" : "结论先到了，依据还没出现",
-      en
+      absolute ? (en ? "Check the scope of this claim" : "核对全称结论的范围") : en ? "Claim appears without verifiable evidence" : "结论先到了，依据还没出现",
+      absolute ? (en ? "Does the evidence cover every stated case?" : "当前证据能覆盖这里断言的全部条件吗？") : en
         ? "This passage states a conclusion or recommendation, but no sample, metric, proof, or citation appears nearby."
         : "这段用了结论或行动词，但读者找不到可以核验的样本、指标或观察对象。",
-      en
+      absolute ? (en ? "Name the tested scope and untested exceptions." : "对照实验范围和反例，注明尚未覆盖的条件。") : en
         ? "Add a concrete observation, metric, citation, or explicit scope condition."
         : "补一个具体对象：测了什么、和谁比、结果是多少？",
       en
         ? "A claim needs at least one verifiable fact, example, or boundary condition to support it."
         : "观点需要至少一个可核验的事实、例子或限制条件来支撑。",
-      matchBilingual(text, ZH_CLAIM_WORDS, EN_CLAIM_WORDS),
+      absolute ? [...text.matchAll(universal)].map(m => ({
+        start:m.index!, end:m.index!+m[0].length, text:m[0],
+      })) : matchBilingual(text, ZH_CLAIM_WORDS, EN_CLAIM_WORDS),
     );
   }
 
-  if (hasBridge && !hasEvidence) {
+  if (hasBridge && !hasEvidence && !(academic && hasClaim)) {
     add(
       "causal",
       "high",
@@ -776,6 +798,10 @@ function analyzeBlock(
       ZH_VAGUE_WORDS,
       EN_VAGUE_WORDS,
     ).filter((span) => {
+      if (span.text === "智能" && (text.slice(span.start - 2, span.start) === "人工" ||
+          /^(体|系统|合约|机器人|终端|设备|驾驶)/.test(text.slice(span.end)))) return false;
+      if (academic && (span.text === "进一步" || span.text === "持续" ||
+          (span.text === "显著" && /(?:p\s*[<=>≤]|置信区间|统计检验)/i.test(text)))) return false;
       // Do not flag statistical term "显著性" (statistical significance) as vague wording
       if (span.text === "显著" && text.slice(span.start, span.start + 3) === "显著性") {
         return false;
@@ -786,7 +812,7 @@ function analyzeBlock(
       const terms = unique(vagueSpans.map((s) => s.text)).slice(0, 2);
       add(
         "vague",
-        "medium",
+        academic ? "low" : "medium",
         0.78,
         en ? "Vague wording" : "表达信号",
         en
@@ -858,7 +884,7 @@ function analyzeBlock(
             },
           ]
         : [];
-  if (pronounSpans.length > 0) {
+  if (pronounSpans.length > 0 && !/^(?:这一|这些|该|上述)(?:例子|例|方法|模型|过程|任务|问题|研究|数据|结果|实验|现象|假设|结论|方案|系统)/.test(firstSentence)) {
     add(
       "pronoun",
       "low",
@@ -886,10 +912,21 @@ function analyzeBlock(
     const detached = sentences
       .slice(1)
       .filter((sentence) => overlap(firstTokens, meaningfulTokens(sentence)) < 0.15);
-    if (detached.length >= 1) {
+    // In academic prose a concrete example often introduces new vocabulary.
+    // Flag a sustained break between two internally coherent sentence pairs.
+    const shares = (a: string, b: string) => {
+      const words = new Set(meaningfulTokens(a));
+      return meaningfulTokens(b).some(w => words.has(w));
+    };
+    const split = academic ? sentences.findIndex((v,i) =>
+      i >= 2 && i+1 < sentences.length &&
+      shares(sentences[i-2],sentences[i-1]) && shares(v,sentences[i+1]) &&
+      !shares(sentences.slice(i-2,i).join(" "), v+" "+sentences[i+1]) &&
+      !/^(?:例如|比如|以.+为例|为此|一方面|另一方面|相比之下|然而|for example)/i.test(v)) : -1;
+    if (academic ? split >= 0 : detached.length >= 1) {
       add(
         "drift",
-        "medium",
+        academic ? "low" : "medium",
         0.74,
         en ? "Topic drift" : "段落结构",
         en
@@ -904,7 +941,11 @@ function analyzeBlock(
         en
           ? "Paragraph guidelines recommend one clear topic per paragraph led by its topic sentence."
           : "阮一峰和 Google 的段落建议都强调单段单主题，并把中心句放在段首。",
-        sentences
+        academic ? [{
+          start: text.indexOf(sentences[split]),
+          end: text.indexOf(sentences[split]) + sentences[split].length,
+          text: sentences[split],
+        }] : sentences
           .slice(1)
           .flatMap((sentence) =>
             matchesZh(text, meaningfulTokens(sentence).slice(0, 2)),
@@ -914,7 +955,7 @@ function analyzeBlock(
     }
   }
 
-  if (profile === "technical") {
+  if (profile === "technical" || academic) {
     const unformattedNumberSpans = [
       ...text.matchAll(/(?<![\d,.:/])\d{4,}(?![\d,.])/g),
     ]
@@ -990,18 +1031,9 @@ function analyzeBlock(
     }
 
     const referenceSpans = [
-      ...matchesZh(text, ["据", "来源", "引用", "研究", "官方"]).filter(
-        (span) => {
-          if (span.start >= text.length - 1) return false;
-          if (span.text === "来源") {
-            const ctx = text.slice(Math.max(0, span.start - 2), span.end + 2);
-            if (/(?:模型来源|数据来源|来源核验|来源归属|来源证据|来源记录|来源元数据|来源识别|来源追溯)/.test(ctx)) {
-              return false;
-            }
-          }
-          return true;
-        },
-      ),
+      // Match actual attribution constructions, not substrings in 数据 or 证据.
+      ...Array.from(text.matchAll(/(?:已有|现有|相关|前人|先前|以往|既有|近期|多项|部分|其他|早期|国外|国内)研究|(?<!本文|本项|这项|本次|本|该)研究(?:表明|显示|指出|发现)|(?<![证数依工根])(?:据|根据)(?:[^。；，！？\n]{0,14}?)(?:报告|文献|调查|统计资料|官方数据)|官方(?:文档|公告|报告|统计)|(?:引用|援引)(?:了|自)|等人(?:发现|提出|指出|认为)/gu),
+        m => ({start:m.index!,end:m.index!+m[0].length,text:m[0]})),
       ...matchEnglishPhrases(text, [
         "according to",
         "prior work",
@@ -1013,6 +1045,7 @@ function analyzeBlock(
     if (
       referenceSpans.length > 0 &&
       !numericCitation.test(text) &&
+      !authorYear.test(text) &&
       !/https?:\/\/|\[[^\]]+\]\([^)]*\)|\\cite\{|参考文献|脚注/.test(
         text,
       )
@@ -1093,18 +1126,20 @@ function finalizeProseAnalysis(
     paragraphs: paragraphs.length,
     headings: blocks.filter((block) => block.kind === "heading").length,
     lists: blocks.filter((block) => block.kind === "list").length,
-    claims: paragraphs.filter((block) => hasClaimSignal(block.text)).length,
-    evidence: paragraphs.filter((block) => hasEvidenceSignal(block.text))
+    claims: paragraphs.filter((block) => hasClaimSignal(assertionsOnly(block.sentences))).length,
+    evidence: paragraphs.filter((block) => hasEvidenceSignal(assertionsOnly(block.sentences)))
       .length,
-    bridges: paragraphs.filter((block) => hasBridgeSignal(block.text)).length,
+    bridges: paragraphs.filter((block) => hasBridgeSignal(assertionsOnly(block.sentences))).length,
     cited: paragraphs.filter((block) =>
-      numericCitation.test(block.text) ||
-      /https?:\/\/|\[[^\]]+\]\([^)]*\)|\\cite\{|来源|引用|参考文献/.test(
+      numericCitation.test(block.text) || authorYear.test(block.text) ||
+      /https?:\/\/|\[[^\]]+\]\([^)]*\)|\\cite\{|参考文献/.test(
         block.text,
       ),
     ).length,
     words: meaningfulTokens(fullText).length,
   };
+  const weight = { high: 0, medium: 1, low: 2 };
+  issues.sort((a,b) => weight[a.severity] - weight[b.severity] || b.confidence - a.confidence);
   const penalty = issues.reduce(
     (sum, issue) =>
       sum +
@@ -1112,10 +1147,10 @@ function finalizeProseAnalysis(
         issue.confidence,
     0,
   );
-  const score =
-    blocks.length === 0
-      ? 0
-      : Math.max(35, Math.min(98, Math.round(100 - penalty)));
+  // Keep legacy numeric consumers working. Repeated text should not compound
+  // a fixed penalty per copy. Academic reports omit this heuristic entirely.
+  const score = profile === "academic" ? null : paragraphs.length === 0
+    ? 0 : Math.max(0, Math.round(100 - penalty / paragraphs.length));
   return {
     version: "0.5",
     profile,
