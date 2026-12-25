@@ -883,6 +883,7 @@ function isMostlyEnglish(text) {
   const en = (text.match(/[A-Za-z]/g) ?? []).length;
   return en > zh * 2 && zh < 4;
 }
+var numericCitation = /\[\d+\]|(?<![\w])\[[ \t]*[1-9]\d*(?:[ \t]*[-–—,，、][ \t]*[1-9]\d*)+[ \t]*\]/;
 function analyzeBlock(block, profile, allIssues, previousClaims) {
   if (block.kind === "code" || block.kind === "heading")
     return;
@@ -987,7 +988,7 @@ function analyzeBlock(block, profile, allIssues, previousClaims) {
         "official docs"
       ])
     ];
-    if (referenceSpans.length > 0 && !/https?:\/\/|\[[^\]]+\]\([^)]*\)|\[\d+\]|\\cite\{|参考文献|脚注/.test(text)) {
+    if (referenceSpans.length > 0 && !numericCitation.test(text) && !/https?:\/\/|\[[^\]]+\]\([^)]*\)|\\cite\{|参考文献|脚注/.test(text)) {
       add("reference", "medium", 0.68, en ? "Untraceable citation" : "引用缺口", en ? "Mentions an external source without a traceable link or citation" : "提到了来源，但没有留下可追溯链接", en ? "The text appeals to a report, study, or official source without a link or citation marker." : "这段借用了研究、报告或官方信息，却没有给读者一个可以回看的出处。", en ? "Add a URL, citation key (e.g. [1]), or explicit source title." : "补一个链接、文献名或明确的来源说明。", en ? "Third-party claims in technical documents should be traceable." : "技术文档规范要求第三方内容标明出处，引用应当能被读者追溯。", referenceSpans);
     }
   }
@@ -1017,7 +1018,7 @@ function finalizeProseAnalysis(blocks, fullText, profile) {
     claims: paragraphs.filter((block) => hasClaimSignal(block.text)).length,
     evidence: paragraphs.filter((block) => hasEvidenceSignal(block.text)).length,
     bridges: paragraphs.filter((block) => hasBridgeSignal(block.text)).length,
-    cited: paragraphs.filter((block) => /https?:\/\/|\[[^\]]+\]\([^)]*\)|\[\d+\]|\\cite\{|来源|引用|参考文献/.test(block.text)).length,
+    cited: paragraphs.filter((block) => numericCitation.test(block.text) || /https?:\/\/|\[[^\]]+\]\([^)]*\)|\\cite\{|来源|引用|参考文献/.test(block.text)).length,
     words: meaningfulTokens(fullText).length
   };
   const penalty = issues.reduce((sum, issue) => sum + (issue.severity === "high" ? 13 : issue.severity === "medium" ? 8 : 4) * issue.confidence, 0);

@@ -682,6 +682,10 @@ function isMostlyEnglish(text: string): boolean {
   return en > zh * 2 && zh < 4;
 }
 
+// Preserve singleton citations. For groups, exclude zero-based intervals
+// and array subscripts. A marker alone cannot verify the evidence.
+const numericCitation = /\[\d+\]|(?<![\w])\[[ \t]*[1-9]\d*(?:[ \t]*[-–—,，、][ \t]*[1-9]\d*)+[ \t]*\]/;
+
 function analyzeBlock(
   block: DocumentBlock,
   profile: ActiveProseProfile,
@@ -1008,7 +1012,8 @@ function analyzeBlock(
     ];
     if (
       referenceSpans.length > 0 &&
-      !/https?:\/\/|\[[^\]]+\]\([^)]*\)|\[\d+\]|\\cite\{|参考文献|脚注/.test(
+      !numericCitation.test(text) &&
+      !/https?:\/\/|\[[^\]]+\]\([^)]*\)|\\cite\{|参考文献|脚注/.test(
         text,
       )
     ) {
@@ -1093,7 +1098,8 @@ function finalizeProseAnalysis(
       .length,
     bridges: paragraphs.filter((block) => hasBridgeSignal(block.text)).length,
     cited: paragraphs.filter((block) =>
-      /https?:\/\/|\[[^\]]+\]\([^)]*\)|\[\d+\]|\\cite\{|来源|引用|参考文献/.test(
+      numericCitation.test(block.text) ||
+      /https?:\/\/|\[[^\]]+\]\([^)]*\)|\\cite\{|来源|引用|参考文献/.test(
         block.text,
       ),
     ).length,
