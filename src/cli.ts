@@ -30,6 +30,7 @@ import {
   type Severity,
 } from "./index";
 import { startMcpServer } from "./mcp";
+import { runWriting, writingFields } from "./writing";
 import { checkSnapshot, compareRegression, formatRegression, saveSnapshot } from "./regression";
 import { readFile as readFileRaw } from "node:fs/promises";
 
@@ -43,6 +44,7 @@ Usage:
   manuscript-ir-linter adapt [options] <exemplar-file> <target-file>
   manuscript-ir-linter deep-packet [options] <target-file> [exemplar-file]
   manuscript-ir-linter validate-deep [--html <out.html>] <deep-audit.json> [target-file] [exemplar-file]
+  manuscript-ir-linter write --help
   manuscript-ir-linter mcp
   manuscript-ir-linter rules [--json | --format markdown] [--layer structure|prose|all]
 
@@ -52,6 +54,7 @@ Commands:
   adapt                           Compare a target draft against an exemplar blueprint and emit a revision plan
   deep-packet                     Emit numbered-sentence semantic scaffold JSON for AI deep logic analysis
   validate-deep                   Validate an AI-produced DeepLogicAudit JSON (and optionally render HTML)
+  write                           Plan, review, and check a draft with an agent (JSON)
   mcp                             Start the stdio MCP server for AI clients
   rules                           Print the catalog of structure & prose rules
 
@@ -539,7 +542,48 @@ function formatHuman(
   return lines.join("\n");
 }
 
+const WRITE_USAGE = `manuscript-ir-linter write
+  write styles
+  write init [style]                                  Default style is open
+  write plan <brief.json>
+  write reader <opening.md>                           Only the excerpt for the reader
+  write review <brief.json> <draft.md> [base.md]
+  write check <brief.json> <draft.md> <answers.json> [base.md]
+
+All actions return JSON on stdout. Files are read locally and never modified.
+Fill the init brief before planning. Fill the review template before checking.
+Give a blind reader only the reader output. Remove identifying details first.`;
+
+async function writingCommand([action, ...args]: string[]) {
+  if ((action === "--help" || action === "-h") && !args.length) {
+    console.log(WRITE_USAGE);
+    return;
+  }
+  const fields: Record<string, string[]> = writingFields;
+  // Validate arity before touching any input, especially for blind reader packets.
+  const keys = Object.hasOwn(fields, action) && fields[action];
+  if (!keys || args.length > keys.length || args.some(arg => !arg || arg.startsWith("-")) ||
+      keys.slice(args.length).some(key => key !== "style" && key !== "base")) {
+    throw new Error(WRITE_USAGE);
+  }
+  const input: Record<string, unknown> = { action };
+  for (const [i, value] of args.entries()) {
+    const key = keys[i];
+    if (key === "style") {
+      input.style = value;
+      continue;
+    }
+    const text = await readFile(value, "utf8");
+    if (key === "brief" || key === "answers") {
+      try { input[key] = JSON.parse(text); }
+      catch { throw new Error(`Invalid ${key} JSON`); }
+    } else input[key] = text;
+  }
+  console.log(JSON.stringify(runWriting(input), null, 2));
+}
+
 async function main() {
+  if (process.argv[2] === "write") return writingCommand(process.argv.slice(3));
   if (["--version", "-V"].includes(process.argv[2])) { console.log(version); return; }
   const options = parseArgs(process.argv.slice(2));
 
@@ -753,6 +797,7 @@ async function main() {
 
 main().catch((error) => {
   const message = error instanceof Error ? error.message : String(error);
-  process.stderr.write(`Error: ${message}\n`);
+  const detail = process.argv[2] === "write" ? JSON.stringify({ error: message }) : `Error: ${message}`;
+  process.stderr.write(detail + "\n");
   process.exitCode = 1;
 });

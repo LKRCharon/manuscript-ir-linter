@@ -1,0 +1,65 @@
+import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { handleJsonRpcMessage } from "../src/mcp";
+
+const bin = resolve(import.meta.dir, "../bin/manuscript-ir-linter.mjs");
+const cli = (...args: string[]) => spawnSync("node", [bin, "write", ...args], { encoding: "utf8" });
+async function mcp(args: object) {
+  const response = await handleJsonRpcMessage({
+    jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: { name: "writing_harness", arguments: args },
+  });
+  return response?.result as { isError?: boolean; structuredContent?: unknown };
+}
+async function both(args: string[], input: object) {
+  const result = cli(...args);
+  expect(result.status).toBe(0);
+  const parsed = JSON.parse(result.stdout);
+  expect((await mcp(input)).structuredContent).toEqual(parsed);
+  return parsed;
+}
+
+test("writing CLI and MCP use the same style choice and default", async () => {
+  expect(cli("--help").stdout).toContain("write check");
+  await both(["styles"], { action: "styles" });
+  expect((await both(["init"], { action: "init" })).style).toBe("open");
+  expect((await both(["init", "case"], { action: "init", style: "case" })).style).toBe("case");
+});
+
+test("round-trip inline and file inputs including a prior draft", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mil-write-"));
+  try {
+    const brief = { style: "open", audience: "工科研究生", question: "水质如何影响产量？", limits: ["不推断因果"] };
+    const draft = "我们比较两周内的水质与同期产量。\n";
+    const base = "我们比较水质与产量。";
+    const b = join(dir, "brief.json"), d = join(dir, "draft.md");
+    const a = join(dir, "answers.json"), old = join(dir, "base.md");
+    writeFileSync(b, JSON.stringify(brief));
+    writeFileSync(d, draft);
+    writeFileSync(old, base);
+    expect((await both(["reader", d], { action: "reader", draft })).text).toBe(draft);
+    await both(["plan", b], { action: "plan", brief });
+    const { template } = await both(["review", b, d, old], { action: "review", brief, draft, base });
+    for (const row of template.answers)
+      Object.assign(row, { decision: "gap", reason: "缺少对照证据", change: "补充适用边界" });
+    writeFileSync(a, JSON.stringify(template));
+    const checked = await both(["check", b, d, a, old], { action: "check", brief, draft, answers: template, base });
+    expect(checked.next).toBe("revise");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("reject extra inputs before reading files or exposing private fields", async () => {
+  for (const args of [["reader", "missing.md", "brief.json"], ["init", "case", "extra"], ["plan"], ["constructor"]]) {
+    const result = cli(...args);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(JSON.parse(result.stderr).error).toContain("write reader");
+  }
+  expect((await mcp({ action: "reader", draft: "匿名正文", brief: {} })).isError).toBe(true);
+  expect((await mcp({ action: "reader", file_path: "draft.md" })).isError).toBe(true);
+});
