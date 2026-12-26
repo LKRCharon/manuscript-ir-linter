@@ -6,6 +6,8 @@
 
 [研究故事比较](story-options.md) · `write propose` 和 `write compare`
 
+[写作偏好更新](author-feedback.md) · `write feedback` 和 `write learn`
+
 ## 一分钟开始
 
 ```sh

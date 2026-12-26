@@ -550,6 +550,8 @@ const WRITE_USAGE = `manuscript-ir-linter write
   write synthesize <corpus.json> <mapping.json>
   write propose <brief.json>
   write compare <brief.json> <stories.json>
+  write feedback <brief.json> [history.json]
+  write learn <brief.json> <feedback.json>
   write init [style]                                  Default style is open
   write plan <brief.json>
   write reader <opening.md>                           Only the excerpt for the reader
@@ -569,7 +571,7 @@ async function writingCommand([action, ...args]: string[]) {
   // Validate arity before touching any input, especially for blind reader packets.
   const keys = Object.hasOwn(fields, action) && fields[action];
   if (!keys || args.length > keys.length || args.some(arg => !arg || arg.startsWith("-")) ||
-      keys.slice(args.length).some(key => key !== "style" && key !== "base")) {
+      keys.slice(args.length).some(key => key !== "style" && key !== "base" && key !== "history")) {
     throw new Error(WRITE_USAGE);
   }
   const input: Record<string, unknown> = { action };

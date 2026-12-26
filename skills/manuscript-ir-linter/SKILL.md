@@ -17,6 +17,8 @@ With several references, use survey and synthesize. Merge versions of the same w
 
 If organization is unresolved, use propose and compare before plan. Offer genuinely different orders or groupings under the same constraints. Show what could overturn the recommendation. Keep missing evidence explicit.
 
+For author feedback, record the actual decision and its scope with feedback. Use learn for a preview. Never infer approval from agent drafts or a general compliment. Apply only specifically authorized changes. Save the previous brief outside the repository.
+
 1. Use `styles` for the available strategies. Default to open. For a process that branches under different conditions, consider mechanism. Styles suggest questions, never mandatory paragraph order. A custom style has name, guide and moves (id and prompt).
 2. Use `plan` with the filled brief. For multiple works specify id, condition, question, observable and optionally compareWith. Test whether exchanging the evidence leaves either question unanswered. Merge where appropriate. Draft a separate copy.
 3. For a prediction test, send a fresh reader only the output of `reader` on an author-approved excerpt. Preserve what the reader inferred separately from what the text states. Do not simulate independent feedback in the writer's context.

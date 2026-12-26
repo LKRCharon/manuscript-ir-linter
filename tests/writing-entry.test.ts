@@ -128,3 +128,30 @@ test("compare distinct stories using the same brief in both interfaces", async (
     expect(out.evidenceGaps[0].common).toBe(true);
   } finally { rmSync(dir,{recursive:true,force:true}); }
 });
+
+test("CLI and MCP preview, apply and carry only author-selected preferences", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mil-feedback-"));
+  try {
+    function file(name:string, data:object) {
+      const path = join(dir,name+".json");
+      writeFileSync(path,JSON.stringify(data));
+      return path;
+    }
+    const brief = {audience:"调度员",question:"谁来决策？",limits:["不推断原因"]};
+    const b = file("brief",brief);
+    const {template:feedback} = await both(["feedback",b],{action:"feedback",brief});
+    feedback.records = [{id:"x",decision:"edit",scope:"reusable",before:"停水。",after:"值班员建议停水。"}];
+    feedback.suggestions = [{id:"voice",from:["x"],add:"说明决策者",why:"保留主语"}];
+    const run = () => both(["learn",b,file("f",feedback)],{action:"learn",brief,feedback});
+    const pending = await run();
+    expect(pending.brief.voice).toEqual([]);
+    feedback.approved = [pending.suggestions[0].token];
+    const {brief:next} = await run();
+    expect(next.voice).toEqual(["说明决策者"]);
+    const history = {brief,feedback};
+    const res = await both(["feedback",file("new",next),file("history",history)],{action:"feedback",brief:next,history});
+    expect(res.template.approved).toEqual([]);
+    expect(res.template.records).toHaveLength(1);
+    expect((await mcp({action:"reader",draft:"正文",history})).isError).toBe(true);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});
