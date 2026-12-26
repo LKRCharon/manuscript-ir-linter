@@ -20,6 +20,8 @@ Compare [several sources](docs/writing-corpus.md) before adopting a recurring mo
 
 [Compare competing outlines](docs/story-options.md) under common constraints.
 
+[Update preferences](docs/author-feedback.md) from author decisions with explicit review.
+
 ## v0.7.3 · Thesis review and blinded reading
 
 Local scripts cover [reader objections](docs/necessity.md), [implicit chapter links](docs/implicit-links.md), [evidence signals](docs/evidence-strength.md) and [anchor regression](docs/anchor-regression.md). Use the [blinded review protocol](docs/blind-review.md) and [offline forms](docs/reader-form.md) to collect reader responses. Keep private materials outside the repository.
