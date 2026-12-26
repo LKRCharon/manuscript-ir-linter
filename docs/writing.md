@@ -2,6 +2,8 @@
 
 作者决定怎样讲，Agent 写作并解释取舍，MIL 保存本轮要回答的问题，核对答卷和稿件是否对应。所有操作均由本地 CLI 或 MCP 发起。MIL 本身不调用模型，不改原稿。使用外部 Agent 时，先确认稿件和审阅结果可以提供给它。
 
+[多范文学习](writing-corpus.md) · `write survey` 和 `write synthesize`
+
 ## 一分钟开始
 
 ```sh

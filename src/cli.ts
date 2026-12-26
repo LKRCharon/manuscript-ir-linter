@@ -546,6 +546,8 @@ const WRITE_USAGE = `manuscript-ir-linter write
   write styles
   write study <exemplar.md>                          Prepare private notes
   write distill <exemplar.md> <notes.json>           Emit a reusable brief
+  write survey <corpus.json>
+  write synthesize <corpus.json> <mapping.json>
   write init [style]                                  Default style is open
   write plan <brief.json>
   write reader <opening.md>                           Only the excerpt for the reader
@@ -576,7 +578,7 @@ async function writingCommand([action, ...args]: string[]) {
       continue;
     }
     const text = await readFile(value, "utf8");
-    if (key === "brief" || key === "answers" || key === "notes") {
+    if (!["exemplar", "draft", "base"].includes(key)) {
       try { input[key] = JSON.parse(text); }
       catch { throw new Error(`Invalid ${key} JSON`); }
     } else input[key] = text;
