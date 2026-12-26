@@ -107,3 +107,24 @@ test("survey and synthesize agree across CLI and MCP", async () => {
     expect((await mcp({action:"reader", draft:"匿名", corpus})).isError).toBe(true);
   } finally { rmSync(dir,{recursive:true,force:true}); }
 });
+
+test("compare distinct stories using the same brief in both interfaces", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mil-story-"));
+  try {
+    const brief = {audience:"工程师",question:"谁来值班？",limits:[],
+      works:["白班","夜班"].map(id=>({id,condition:id,question:"在哪交接？",observable:"交接地点"}))};
+    const path = join(dir, "brief.json"), file = join(dir, "stories.json");
+    writeFileSync(path, JSON.stringify(brief));
+    const {template:stories} = await both(["propose",path],{action:"propose",brief});
+    for (const s of stories.stories) {
+      Object.assign(s,{argument:"按交班时点组织",assumption:"同一岗位",objection:"岗位会轮换"});
+      for (const c of s.chapters) c.why = "明确可交接的地点";
+      for (const e of s.evidence) e.missing = ["排班表"];
+    }
+    stories.recommendation = {story:null,condition:"岗位是否轮换",reason:"需确认排班"};
+    writeFileSync(file, JSON.stringify(stories));
+    const out = await both(["compare",path,file],{action:"compare",brief,stories});
+    expect(out.next).toBe("verify");
+    expect(out.evidenceGaps[0].common).toBe(true);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});

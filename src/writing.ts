@@ -1,3 +1,4 @@
+import { propose, compare } from "./story-options";
 import { survey, synthesize } from "./writing-corpus";
 import { compareRegression } from "./regression";
 import { styles } from "./story-styles";
@@ -147,6 +148,7 @@ function verify(r: Review, input: unknown) {
 
 export const writingFields = {
   survey: ["corpus"], synthesize: ["corpus", "mapping"],
+  propose: ["brief"], compare: ["brief", "stories"],
   study: ["exemplar"], distill: ["exemplar", "notes"],
   styles: [], init: ["style"], plan: ["brief"], reader: ["draft"],
   review: ["brief", "draft", "base"], check: ["brief", "draft", "answers", "base"],
@@ -175,6 +177,8 @@ export function runWriting(input: unknown): Record<string, unknown> {
     ],
   };
   const brief = readBrief(a.brief);
+  if (action === "propose") return propose(brief);
+  if (action === "compare") return compare(brief, a.stories);
   if (action === "plan") return plan(brief);
   const r = review(brief, text(a.draft, "draft"), a.base === undefined ? undefined : text(a.base, "base"));
   return action === "review" ? r : verify(r, a.answers);
