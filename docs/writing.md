@@ -66,3 +66,31 @@ compareWith 只发起双向追问。试用现场确认的误报数来区分停�
 ## MCP
 
 同一个工具 writing_harness 用 action 选择操作。styles 无附加字段。init 可带 style 字符串。plan 传 brief 对象。review 传 brief、draft 正文、可选的 base 旧稿正文。check 再传已填的 answers 对象。reader 只接受 draft 节选。均不接收文件路径。语义判断、独立性和引用外部来源的真实性仍由审读者负责。
+
+## 从喜欢的范文中学一套可选写法
+
+只在作者希望使用范文时执行。先选一段完整的论证，保留转折前后文。让 Agent 阅读这段的实际作用，指出哪些写法在新稿中可以省略。取用授权材料，保留原件。
+
+```sh
+node bin/manuscript-ir-linter.mjs write study ../example.md > ../study.json
+# 交由 Agent 填写 study.json 里的 template，另存为 notes.json
+node bin/manuscript-ir-linter.mjs write distill ../example.md ../notes.json > ../brief.json
+# 复核导出的写法，补上新稿的 audience、question、limits 等
+node bin/manuscript-ir-linter.mjs write plan ../brief.json
+```
+
+MCP 调用 study 时传 exemplar 字符串。distill 再传已填的 notes 对象。两步都不需要目标文稿。
+
+例如范文先说“观测记录分别保存在两座泵站”，再交代值班员只能查看一处。一个可复用的动作可以写成下面这样。
+
+```json
+{
+  "id": "view",
+  "why": "知道记录存在，不等于做决定的人能取得记录。这个区别决定后面能用哪些方法。",
+  "evidence": [{"id":"T1","quote":"记录分别保存在两座泵站"}],
+  "prompt": "谁要作判断？他能直接取得哪些依据，还缺什么？",
+  "skipWhen": "各方能完整查看相同记录，也没有观察权限差异。"
+}
+```
+
+distill 重新解析范文，核对版本和逐项引文。输出直接采用新 brief 格式。只带出风格名称、指导语、动作 ID、问题及适用例外。原文、定位和 why 仍留在私有笔记中。Agent 自行填入输出字段的内容可能含有敏感信息，导出不等于脱敏。请在复用前核对。校验器无法确定 Agent 的解读是否忠实于作者原意。

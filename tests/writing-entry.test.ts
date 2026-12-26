@@ -63,3 +63,28 @@ test("reject extra inputs before reading files or exposing private fields", asyn
   expect((await mcp({ action: "reader", draft: "匿名正文", brief: {} })).isError).toBe(true);
   expect((await mcp({ action: "reader", file_path: "draft.md" })).isError).toBe(true);
 });
+
+test("study and distill work through CLI and MCP without shipping the source in a brief", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mil-exemplar-"));
+  try {
+    const exemplar = "观测记录分别保存在两座泵站，值班员只能查看其中一处。";
+    const source = join(dir, "example.md"), file = join(dir, "notes.json");
+    writeFileSync(source, exemplar);
+    const { template: notes, units } = await both(["study", source], {action:"study", exemplar});
+    notes.name = "先问能看见什么";
+    notes.guide = "区分评估者的视角。";
+    notes.moves = [{
+      id:"view", prompt:"操作者还缺什么资料？", skipWhen:"过程完全透明",
+      why:"私有笔记", evidence:[{id:units[0].id,quote:"记录分别保存在两座泵站"}],
+    }];
+    writeFileSync(file, JSON.stringify(notes));
+    const brief = await both(["distill",source,file],{action:"distill",exemplar,notes});
+    expect(brief.style.moves[0].prompt).toContain("过程完全透明");
+    expect(JSON.stringify(brief)).not.toContain("泵站");
+    expect(JSON.stringify(brief)).not.toContain("私有笔记");
+    expect(JSON.stringify(brief)).not.toContain(notes.binding.source_sha256);
+    expect((await mcp({action:"plan", brief:{...brief, audience:"工程师", question:"读者在何时知道？"}})).isError).toBeFalsy();
+  } finally {
+    rmSync(dir, {recursive:true,force:true});
+  }
+});

@@ -18,7 +18,7 @@
 
 [写作流程与示例](docs/writing.md) · CLI `write` · MCP `writing_harness`
 
-默认保留作者的逻辑。你可以选从机制推导研究分支、从一个决策切入、直接提出问题，或自行定义。选择只改变讨论问题，不给风格打分。
+默认保留作者的逻辑。你可以选从机制推导研究分支、从一个决策切入、直接提出问题，或自行定义。选择只改变讨论问题，不给风格打分。手头有喜欢的范文时，用 `write study` 和 `write distill` 从原文提取可复用的问题与例外条件。
 
 ```sh
 node bin/manuscript-ir-linter.mjs write init mechanism > ../brief.json
