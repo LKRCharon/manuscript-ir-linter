@@ -132,3 +132,23 @@ test("several checks can motivate one change without demoting obligations or ali
   rows[5].change = "换例子";
   expect(() => run(input)).toThrow("lower-priority");
 });
+
+test("style claims need a local anchor, an interpretation and a reason to depart", () => {
+  const exemplar = "一种做法省时，另一种做法节水。";
+  const { template: notes } = run({action:"study",exemplar});
+  notes.name = "从代价出发";
+  notes.guide = "说清谁承担代价";
+  const move = {id:"cost",prompt:"谁受益？",why:"原文比较了两类代价",skipWhen:"只有一个选择",
+    evidence:[{id:"T1",quote:"另一种做法节水"}]};
+  notes.moves = [move];
+  const args = {action:"distill",exemplar,notes};
+  expect(() => run({...args,exemplar:exemplar+" " })).toThrow("STALE");
+  for (const patch of [{why:""},{skipWhen:""},{evidence:[]},
+    {evidence:[{id:"T1",quote:"第三种做法"}]}, {id:""}]) {
+    expect(() => run({...args,notes:{...notes,moves:[{...move,...patch}]}})).toThrow();
+  }
+  expect(() => run({...args,notes:{...notes,moves:[move,move]}})).toThrow("Duplicate");
+  expect(() => run({...args,notes:{...notes,moves:[]}})).toThrow("No grounded moves");
+  expect(() => run({...args,exemplar:"不同文稿",notes})).toThrow("STALE");
+  expect(() => run({action:"reader",draft,exemplar})).toThrow("Unknown field");
+});

@@ -14,7 +14,7 @@ Unifies [LogicLint](https://github.com/LKRCharon/logiclint)'s micro prose argume
 
 ## Write with an author-selected strategy
 
-Start with `node bin/manuscript-ir-linter.mjs write init` or the MCP tool `writing_harness`. Fill in the audience, question and limits. Run `write plan brief.json` before drafting. Review against the original text and let a second reader predict the next questions from an excerpt alone. Story preferences remain optional. See the [writing guide](docs/writing.md) for the protocol and examples.
+Start with `node bin/manuscript-ir-linter.mjs write init` or the MCP tool `writing_harness`. Fill in the audience, question and limits. Run `write plan brief.json` before drafting. Review against the original text and let a second reader predict the next questions from an excerpt alone. Story preferences remain optional. Use `write study` and `write distill` to derive a reusable brief from a favorite example. See the [writing guide](docs/writing.md) for the protocol and examples.
 
 ## v0.7.3 · Thesis review and blinded reading
 

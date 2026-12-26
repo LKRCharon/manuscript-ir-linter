@@ -11,6 +11,8 @@ Use this skill whenever reviewing, auditing, adapting to an exemplar, or safely 
 
 For a new draft or substantive revision, start with `writing_harness` (CLI `write`). Use the author's current brief, or create one from their request with `init`. Preserve their voice and language. Derive audience, question and limits from the available material. Leave unknown facts open.
 
+If the author supplies a favorite reference, run `study` on its text alone. For each transferable move record exact evidence, why it helps the reader, a question for a different topic and a condition for skipping it. Run `distill` with the same exemplar and notes. Inspect the resulting brief before adding the target material. Do not carry over the example’s factual claims, phrasing or chapter count.
+
 1. Use `styles` for the available strategies. Default to open. For a process that branches under different conditions, consider mechanism. Styles suggest questions, never mandatory paragraph order. A custom style has name, guide and moves (id and prompt).
 2. Use `plan` with the filled brief. For multiple works specify id, condition, question, observable and optionally compareWith. Test whether exchanging the evidence leaves either question unanswered. Merge where appropriate. Draft a separate copy.
 3. For a prediction test, send a fresh reader only the output of `reader` on an author-approved excerpt. Preserve what the reader inferred separately from what the text states. Do not simulate independent feedback in the writer's context.
