@@ -88,3 +88,22 @@ test("study and distill work through CLI and MCP without shipping the source in 
     rmSync(dir, {recursive:true,force:true});
   }
 });
+
+test("survey and synthesize agree across CLI and MCP", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mil-survey-"));
+  try {
+    const corpus = {focus:"A",samples:["早班记录完整","晚班记录缺失"].map((exemplar,i) => ({
+      id:String(i), work:String(i), context:String(i), author:"A", exemplar,
+    }))};
+    const path = join(dir, "corpus.json"), file = join(dir, "mapping.json");
+    writeFileSync(path, JSON.stringify(corpus));
+    const {template:mapping} = await both(["survey",path],{action:"survey",corpus});
+    Object.assign(mapping.moves[0],{id:"shift",prompt:"值班记录是否齐备",skipWhen:"没有值班"});
+    mapping.moves[0].observations.forEach((o:any,i:number)=>Object.assign(o,{
+      stance:"support",why:"核对当天记录",evidence:[{id:"T1",quote:corpus.samples[i].exemplar}]}));
+    writeFileSync(file, JSON.stringify(mapping));
+    const checked = await both(["synthesize",path,file],{action:"synthesize",corpus,mapping});
+    expect(checked.rows[0].classification).toBe("recurring");
+    expect((await mcp({action:"reader", draft:"匿名", corpus})).isError).toBe(true);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});

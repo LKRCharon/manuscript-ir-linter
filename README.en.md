@@ -16,6 +16,8 @@ Unifies [LogicLint](https://github.com/LKRCharon/logiclint)'s micro prose argume
 
 Start with `node bin/manuscript-ir-linter.mjs write init` or the MCP tool `writing_harness`. Fill in the audience, question and limits. Run `write plan brief.json` before drafting. Review against the original text and let a second reader predict the next questions from an excerpt alone. Story preferences remain optional. Use `write study` and `write distill` to derive a reusable brief from a favorite example. See the [writing guide](docs/writing.md) for the protocol and examples.
 
+Compare [several sources](docs/writing-corpus.md) before adopting a recurring move.
+
 ## v0.7.3 · Thesis review and blinded reading
 
 Local scripts cover [reader objections](docs/necessity.md), [implicit chapter links](docs/implicit-links.md), [evidence signals](docs/evidence-strength.md) and [anchor regression](docs/anchor-regression.md). Use the [blinded review protocol](docs/blind-review.md) and [offline forms](docs/reader-form.md) to collect reader responses. Keep private materials outside the repository.

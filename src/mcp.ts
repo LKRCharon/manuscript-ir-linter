@@ -412,12 +412,14 @@ const MCP_TOOLS = [
   {
     name: "writing_harness",
     description:
-      "Guide an agent from an editable writing brief to a grounded revision check. Choose styles and init, or study an exemplar and distill grounded notes. Use plan, review, then check with a completed review template. For a blind prediction use reader with only the excerpt. Inline text only, no file access or external calls. Outputs can contain private manuscript text.",
+      "Guide an agent from an editable writing brief to a grounded revision check. Choose styles and init, or study an exemplar and distill grounded notes. For multiple texts, survey a corpus and synthesize its grounded mapping. Use plan, review, then check with a completed review template. For a blind prediction use reader with only the excerpt. Inline text only, no file access or external calls. Outputs can contain private manuscript text.",
     inputSchema: {
       type: "object",
       properties: {
         action: { type: "string", enum: Object.keys(writingFields) },
         exemplar: { type: "string", description: "Approved reference text for study or distill." },
+        corpus: { type: "object", description: "Focus author label and samples [{id,work,author,context,exemplar,notes?}]. Group versions under the same work ID." },
+        mapping: { type: "object", description: "Filled survey template with grounded observations across samples." },
         notes: { type: "object", description: "Filled study template for distill. Inspect the resulting brief before reuse." },
         style: { type: "string", description: "Optional style ID for init. Defaults to open." },
         brief: { type: "object", description: "Include audience, question, limits (strings), optional voice (strings), style (ID or {name,guide,moves:[{id,prompt}]}), works [{id,condition,question,observable,compareWith?}]." },
