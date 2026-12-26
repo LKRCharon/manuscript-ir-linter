@@ -28,6 +28,8 @@ node bin/manuscript-ir-linter.mjs write plan ../brief.json
 
 用[多范文学习](docs/writing-corpus.md)区分单篇安排、场景惯例和跨篇重复的写法。
 
+用[研究故事比较](docs/story-options.md)检验换序、合章会多依赖哪些假设和证据。
+
 ## v0.7.3 · 论文复核与读者盲评
 
 本地脚本支持[研究必要性](docs/necessity.md)、[跨章过渡](docs/implicit-links.md)、[证据强度](docs/evidence-strength.md)和[定位回归](docs/anchor-regression.md)。通过[读者盲评](docs/blind-review.md)和[离线问卷](docs/reader-form.md)收集匿名复述。原稿、答卷及版本对照表请留在仓库外。

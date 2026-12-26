@@ -548,6 +548,8 @@ const WRITE_USAGE = `manuscript-ir-linter write
   write distill <exemplar.md> <notes.json>           Emit a reusable brief
   write survey <corpus.json>
   write synthesize <corpus.json> <mapping.json>
+  write propose <brief.json>
+  write compare <brief.json> <stories.json>
   write init [style]                                  Default style is open
   write plan <brief.json>
   write reader <opening.md>                           Only the excerpt for the reader

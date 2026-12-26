@@ -4,6 +4,8 @@
 
 [多范文学习](writing-corpus.md) · `write survey` 和 `write synthesize`
 
+[研究故事比较](story-options.md) · `write propose` 和 `write compare`
+
 ## 一分钟开始
 
 ```sh
