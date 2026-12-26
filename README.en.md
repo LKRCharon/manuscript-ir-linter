@@ -4,13 +4,17 @@
 
 [中文](README.md) | **English**
 
-### Offline Two-Layer Logic Linter, 7-Role Discourse Colorizer & Exemplar-to-Target Adaptation Suite
+### A writing harness for agents
 
 **Live Static Workbench: [https://limen.codes/mil/](https://limen.codes/mil/)** *(100% client-side, zero uploads, zero browser API keys)*
 
 Unifies [LogicLint](https://github.com/LKRCharon/logiclint)'s micro prose argument checks with Manuscript IR's macro structural auditing for **Markdown, LaTeX, and IR JSON** — built on a **Hybrid Static Frontend + Deep-Logic MCP / CLI / Skill** architecture.
 
 </div>
+
+## Write with an author-selected strategy
+
+Start with `node bin/manuscript-ir-linter.mjs write init` or the MCP tool `writing_harness`. Fill in the audience, question and limits. Run `write plan brief.json` before drafting. Review against the original text and let a second reader predict the next questions from an excerpt alone. Story preferences remain optional. See the [writing guide](docs/writing.md) for the protocol and examples.
 
 ## v0.7.3 · Thesis review and blinded reading
 
@@ -51,7 +55,7 @@ node bin/manuscript-ir-linter.mjs validate-deep audit.json target.md exemplar.md
 flowchart LR
     IN["Markdown / LaTeX (.tex)<br/>Manuscript IR JSON"] --> ENG["Zero-Dependency Core Engine<br/>IR Structure · LogicLint Prose · 7-Role Discourse · Exemplar Adapter"]
     ENG --> WEB["Static Offline Workbench<br/>limen.codes/mil/ · index.html<br/>Instant Checks · Coloring · AI JSON Viewer"]
-    ENG --> MCP["Stdio MCP Server<br/>9 Tools · 5 Resources · 5 Prompts"]
+    ENG --> MCP["Stdio MCP Server<br/>10 Tools · 5 Resources · 5 Prompts"]
     ENG --> CLI["Zero-Dependency CLI<br/>lint · blueprint · adapt · deep-packet · validate-deep"]
     MCP -. Deep Semantic Protocol .-> SKILL["Agent Skill<br/>SKILL.md + deep-logic-protocol.md"]
     CLI -. Deep Semantic Protocol .-> SKILL
@@ -61,7 +65,7 @@ flowchart LR
 | Interface | Audience | Entrypoint | Best For |
 | --- | --- | --- | --- |
 | **Static Offline Workbench** | Human writers & editors | [limen.codes/mil/](https://limen.codes/mil/) or local [`index.html`](index.html) | Instant proofreader galley, 7-role sentence coloring, side-by-side exemplar adaptation, conditional module toggles, offline `deep-logic-audit.json` viewer |
-| **MCP Server (stdio)** | Claude Desktop, Cursor, Codex, Antigravity | `node bin/manuscript-ir-linter-mcp.mjs` (or `manuscript-ir-linter mcp`) | 9 Tools, 5 Resources, and 5 Prompts driving both deterministic linting and deep semantic logic extraction/rewriting |
+| **MCP Server (stdio)** | Claude Desktop, Cursor, Codex, Antigravity | `node bin/manuscript-ir-linter-mcp.mjs` (or `manuscript-ir-linter mcp`) | 10 Tools, 5 Resources, and 5 Prompts driving both deterministic linting and deep semantic logic extraction/rewriting |
 | **Zero-Dependency CLI** | Developers, CI, shell agents | `node bin/manuscript-ir-linter.mjs` (or `bun run lint`) | `lint`, `blueprint`, `adapt` (`--no-frontend` / `--optional`), `deep-packet`, `validate-deep`, `rules`, `mcp` |
 | **Agent Skill** | Agent Skills-compatible agents | [`skills/manuscript-ir-linter/SKILL.md`](skills/manuscript-ir-linter/SKILL.md) | Guides conservative review and grounded rewriting: triage hard errors first, run impact analysis, never fabricate APIs or numbers |
 
@@ -96,7 +100,7 @@ Pre-built single-file executable at [`bin/manuscript-ir-linter-mcp.mjs`](bin/man
 }
 ```
 
-- **9 Tools**: `prepare_deep_logic_packet`, `save_deep_logic_audit`, `extract_logic_blueprint`, `compare_to_blueprint`, `lint_manuscript`, `compile_markdown_to_ir`, `analyze_impact`, `export_audit_report`, `list_rules`.
+- **10 Tools**: `writing_harness`, `prepare_deep_logic_packet`, `save_deep_logic_audit`, `extract_logic_blueprint`, `compare_to_blueprint`, `lint_manuscript`, `compile_markdown_to_ir`, `analyze_impact`, `export_audit_report`, `list_rules`.
 - **5 Resources**: `ir-0.2.0`, `report-0.3.0`, `semantic-logic-0.1.0`, `rules/catalog`, `guide/workflow`.
 - **5 Prompts**: `deep_semantic_audit`, `deep_adapt_to_exemplar`, `review_manuscript`, `plan_safe_edit`, `adapt_to_exemplar`.
 

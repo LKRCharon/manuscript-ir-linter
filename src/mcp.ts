@@ -27,6 +27,8 @@ import {
   type Severity,
 } from "./index";
 
+import { runWriting, writingFields } from "./writing";
+
 const SERVER_NAME = "manuscript-ir-linter";
 import { sourceStatus } from "./binding";
 import { version as SERVER_VERSION } from "../package.json";
@@ -407,6 +409,25 @@ const MCP_TOOLS = [
       openWorldHint: false,
     },
   },
+  {
+    name: "writing_harness",
+    description:
+      "Guide an agent from an editable writing brief to a grounded revision check. Use styles, init, plan, review, then check with a completed review template. For a blind prediction use reader with only the excerpt. Inline text only, no file access or external calls. Outputs can contain private manuscript text.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: Object.keys(writingFields) },
+        style: { type: "string", description: "Optional style ID for init. Defaults to open." },
+        brief: { type: "object", description: "Include audience, question, limits (strings), optional voice (strings), style (ID or {name,guide,moves:[{id,prompt}]}), works [{id,condition,question,observable,compareWith?}]." },
+        draft: { type: "string", description: "Full text for review or check. Only the selected passage for reader." },
+        base: { type: "string", description: "Optional previous draft. Supply the same text to review and check." },
+        answers: { type: "object", description: "Completed review template for check." },
+      },
+      required: ["action"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
 ];
 
 const MCP_RESOURCES = [
@@ -611,6 +632,14 @@ async function callTool(
   isError?: boolean;
 }> {
   try {
+    if (name === "writing_harness") {
+      const result = runWriting(args);
+      return {
+        content: [{ type: "text", text: JSON.stringify(result) }],
+        structuredContent: result,
+      };
+    }
+
     if (name === "lint_manuscript") {
       const src = await loadInputSource(args);
       const profile = validateProfile(args.profile);
@@ -1124,7 +1153,7 @@ export async function handleJsonRpcMessage(
             version: SERVER_VERSION,
           },
           instructions:
-            "Offline two-layer logic & structure linter for Manuscript IR JSON and Markdown drafts. Use lint_manuscript to audit structure + prose arguments, compile_markdown_to_ir to build IR from Markdown, analyze_impact before editing core sections/concepts, and export_audit_report to produce standalone HTML reports.",
+            "Use writing_harness for agent writing plans, blind reader packets and revision checks. Use lint_manuscript to audit structure + prose arguments, compile_markdown_to_ir to build IR from Markdown, analyze_impact before editing core sections/concepts, and export_audit_report to produce standalone HTML reports.",
         },
       };
     }

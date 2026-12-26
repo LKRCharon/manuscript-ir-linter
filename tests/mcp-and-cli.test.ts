@@ -62,6 +62,7 @@ describe("MCP server protocol & tools", () => {
       "compare_to_blueprint",
       "prepare_deep_logic_packet",
       "save_deep_logic_audit",
+      "writing_harness",
     ]);
 
     const resourcesRes = await handleJsonRpcMessage({

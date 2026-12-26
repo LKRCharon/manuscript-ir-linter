@@ -4,13 +4,27 @@
 
 **中文** | [English](README.en.md)
 
-### 面向学术论文、教材章节、技术文档与 AI 草稿的逻辑单测与范本适配工作台
+### 给 Agent 的写作 Harness
 
 **在线离线工作台：[https://limen.codes/mil/](https://limen.codes/mil/)**（纯静态本地运行，零上传、零浏览器 API Key）
+
+作者选择怎样讲。Agent 负责起草、审读和解释修改。MIL 让 Agent 在动笔前明确问题、改稿时回查原文、交稿前核对结论边界。
 
 融合原 [LogicLint](https://github.com/LKRCharon/logiclint) 段落论证检查与 Manuscript IR 宏观结构审计，支持 **Markdown / LaTeX / IR JSON**，并采用 **「纯静态可视化前端 + 深度语义 MCP / CLI / Skill」** 混合架构。
 
 </div>
+
+## 让 Agent 按你的思路写
+
+[写作流程与示例](docs/writing.md) · CLI `write` · MCP `writing_harness`
+
+默认保留作者的逻辑。你可以选从机制推导研究分支、从一个决策切入、直接提出问题，或自行定义。选择只改变讨论问题，不给风格打分。
+
+```sh
+node bin/manuscript-ir-linter.mjs write init mechanism > ../brief.json
+# 请 Agent 填写目标读者、总问题和证据边界，再准备写作计划
+node bin/manuscript-ir-linter.mjs write plan ../brief.json
+```
 
 ## v0.7.3 · 论文复核与读者盲评
 
@@ -63,7 +77,7 @@ node bin/manuscript-ir-linter.mjs validate-deep audit.json target.md exemplar.md
 flowchart LR
     IN["Markdown / LaTeX (.tex)<br/>Manuscript IR JSON"] --> ENG["统一零依赖引擎<br/>IR 结构 · LogicLint 论证 · 7角色句级着色 · 范本适配"]
     ENG --> WEB["纯静态离线前端<br/>limen.codes/mil/ · index.html<br/>毫秒快检 · 句级着色 · 离线渲染 AI JSON"]
-    ENG --> MCP["Stdio MCP Server<br/>9 Tools · 5 Resources · 5 Prompts"]
+    ENG --> MCP["Stdio MCP Server<br/>10 Tools · 5 Resources · 5 Prompts"]
     ENG --> CLI["零依赖 CLI<br/>lint · blueprint · adapt · deep-packet · validate-deep"]
     MCP -. 深度语义逻辑协议 .-> SKILL["Agent Skill<br/>SKILL.md + deep-logic-protocol.md"]
     CLI -. 深度语义逻辑协议 .-> SKILL
@@ -73,8 +87,8 @@ flowchart LR
 | 入口 | 面向谁 | 启动 / 使用方式 | 擅长什么 |
 | --- | --- | --- | --- |
 | **纯静态离线工作台** | 人类作者 / 审稿人 | 打开 [limen.codes/mil/](https://limen.codes/mil/) 或本地 [`index.html`](index.html) | 毫秒级结构/论证校样、7 角色句级着色、双栏范本对比、条件模块开关、拖入 `deep-logic-audit.json` 离线查看 AI 深度审稿 |
-| **MCP Server (stdio)** | Claude Desktop、Cursor、Codex、Antigravity | `node bin/manuscript-ir-linter-mcp.mjs`（或 `manuscript-ir-linter mcp`） | 9 个工具 + 5 个资源 + 5 个提示词，驱动 AI 完成确定性审计与深度语义逻辑抽取/改写 |
-| **零依赖 CLI** | 开发者 / CI / 终端 Agent | `node bin/manuscript-ir-linter.mjs`（或 `bun run lint`） | `lint`、`blueprint`、`adapt`（含 `--no-frontend` / `--optional`）、`deep-packet`、`validate-deep`、`rules`、`mcp` |
+| **MCP Server (stdio)** | Claude Desktop、Cursor、Codex、Antigravity | `node bin/manuscript-ir-linter-mcp.mjs`（或 `manuscript-ir-linter mcp`） | 10 个工具 + 5 个资源 + 5 个提示词，驱动 AI 完成确定性审计与深度语义逻辑抽取/改写 |
+| **零依赖 CLI** | 开发者 / CI / 终端 Agent | `node bin/manuscript-ir-linter.mjs`（或 `bun run lint`） | `lint`、`write`、`blueprint`、`adapt`（含 `--no-frontend` / `--optional`）、`deep-packet`、`validate-deep`、`rules`、`mcp` |
 | **Agent Skill** | 支持 Agent Skills 的智能体 | [`skills/manuscript-ir-linter/SKILL.md`](skills/manuscript-ir-linter/SKILL.md) | 规范 AI 的保守审稿与深度改稿流程：先跑结构与影响面、不编造 API/数字、未知处显式标 `待核验事实` |
 
 ---
@@ -95,7 +109,7 @@ flowchart LR
 
 ---
 
-### 2. 给 AI 用：MCP Server（9 Tools · 5 Resources · 5 Prompts）
+### 2. 给 AI 用：MCP Server（10 Tools · 5 Resources · 5 Prompts）
 
 已预构建为单文件零依赖可执行入口 [`bin/manuscript-ir-linter-mcp.mjs`](bin/manuscript-ir-linter-mcp.mjs)（完整示例见 [`docs/mcp-config.example.json`](docs/mcp-config.example.json)）：
 
@@ -208,7 +222,7 @@ ln -s /绝对路径/manuscript-ir-linter/skills/manuscript-ir-linter ~/.agents/s
 ```bash
 bun install
 
-# 类型检查 + 构建（Web / CLI / MCP）+ 26 项单元与端到端测试 + 14 组规则回归评测
+# 类型检查 + 构建（Web / CLI / MCP）+ 单元与端到端测试 + 14 组规则回归评测
 bun run check
 
 # 单独运行回归夹具评测

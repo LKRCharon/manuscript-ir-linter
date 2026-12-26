@@ -1,21 +1,31 @@
 ---
 name: manuscript-ir-linter
-description: Hybrid two-layer manuscript logic & structure workbench via MCP + CLI + offline HTML visualizer. Combines instant deterministic IR/prose linting with deep AI semantic logic extraction (implicit roles, unstated assumptions, argument graph edges, exemplar-to-target adaptation, and grounded paragraph rewrites) without putting API keys in the browser.
+description: Agent writing harness for author-directed drafting, blind reading and revision. Hybrid two-layer manuscript logic & structure workbench via MCP + CLI + offline HTML visualizer. Combines instant deterministic IR/prose linting with deep AI semantic logic extraction (implicit roles, unstated assumptions, argument graph edges, exemplar-to-target adaptation, and grounded paragraph rewrites) without putting API keys in the browser.
 ---
 
 # Manuscript IR Linter (Hybrid Static Frontend + Deep-Logic MCP / Skill)
 
 Use this skill whenever reviewing, auditing, adapting to an exemplar, or safely refactoring long-form writing: academic papers, book chapters (LaTeX/Markdown), technical RFCs, AI-generated proposals, or structured Manuscript IR JSON.
 
+## Writing with the author
+
+For a new draft or substantive revision, start with `writing_harness` (CLI `write`). Use the author's current brief, or create one from their request with `init`. Preserve their voice and language. Derive audience, question and limits from the available material. Leave unknown facts open.
+
+1. Use `styles` for the available strategies. Default to open. For a process that branches under different conditions, consider mechanism. Styles suggest questions, never mandatory paragraph order. A custom style has name, guide and moves (id and prompt).
+2. Use `plan` with the filled brief. For multiple works specify id, condition, question, observable and optionally compareWith. Test whether exchanging the evidence leaves either question unanswered. Merge where appropriate. Draft a separate copy.
+3. For a prediction test, send a fresh reader only the output of `reader` on an author-approved excerpt. Preserve what the reader inferred separately from what the text states. Do not simulate independent feedback in the writer's context.
+4. Use `review` with brief, draft and optionally base. Fill its template as answers. Use `check` with those same inputs and answers. Follow next. Resolve unknown evidence or narrow claims, revise the smallest affected passage, then hand off for author judgment. A style preference alone never requires a rewrite. If only editing a sentence, use the smallest relevant part of the workflow.
+
 ## Architecture: Clean Split of Responsibilities
 
 - **Static Offline Workbench (`https://limen.codes/mil/`)**: 100% client-side, zero API keys, zero network calls. Runs instant deterministic IR checks, 7-role sentence coloring, and renders any validated `deep-logic-audit.json` produced by this skill.
 - **MCP Server + Skill (This workflow)**: Runs in Claude, Codex, Cursor, or Antigravity to execute deterministic checks **and** perform deep LLM semantic logic extraction, outputting validated `deep-logic-audit.json` + standalone HTML reports + grounded paragraph rewrites.
 
-## MCP Tools (9 Tools, 5 Resources, 5 Prompts)
+## MCP Tools (10 Tools, 5 Resources, 5 Prompts)
 
 | Goal | MCP Tool | Key Arguments |
 | --- | --- | --- |
+| Author-directed writing | `writing_harness` | `action`, inline `brief`, `draft`, optional `base`, completed `answers` for check |
 | **Deep semantic step 1**: build numbered-sentence scaffold | `prepare_deep_logic_packet` | `target_file_path`/`target_content`, optional `exemplar_file_path`, `section_filter`, `optional_moves` (e.g. `["interactive_demo"]`) |
 | **Deep semantic step 2**: validate & save AI audit JSON/HTML | `save_deep_logic_audit` | `audit` (`mil_deep_logic_audit` v0.1.0), optional `output_json_path`, `output_html_path` |
 | Fast deterministic IR + heuristic prose lint | `lint_manuscript` | `file_path` or `content`, `profile` (`balanced` \| `logic` \| `technical` \| `off`), `layer`, `min_severity` |
