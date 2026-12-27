@@ -176,6 +176,12 @@ This section outlines the core constraint.
 
 ---
 
+## Chinese prose revision experiment
+
+[Local review and preview](docs/prose-revision.md) · [Contrast sets](docs/revision-corpus.md) · [Evaluation and plans](docs/revision-roadmap.md) (Chinese)
+
+Run `node scripts/evaluate-revision.mjs` for the synthetic stress checks. The workflow preserves an author's option to keep a passage and flags possible changes to claims. It does not infer authorship.
+
 ## Development & Verification
 
 Requires [Bun](https://bun.sh/). **Zero third-party runtime dependencies** (`typescript` and `@types/node` are devDependencies only).

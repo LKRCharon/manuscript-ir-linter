@@ -201,6 +201,12 @@ ln -s /绝对路径/manuscript-ir-linter/skills/manuscript-ir-linter ~/.agents/s
 
 ---
 
+## 中文改稿实验
+
+[用本地脚本审读和预览](docs/prose-revision.md) · [对照样例](docs/revision-corpus.md) · [评测与路线](docs/revision-roadmap.md)
+
+保留有用的重复，复核可能改动事实或结论的候选。直接运行 `node scripts/evaluate-revision.mjs` 查看公开压力测试。工具不判断文本由谁写作。
+
 ## 开发与验证
 
 需要 [Bun](https://bun.sh/)（**零第三方运行时依赖**，仅 `typescript` 与 `@types/node` 为开发依赖）：
