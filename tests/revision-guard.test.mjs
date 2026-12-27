@@ -45,7 +45,8 @@ test('stop explicit term count changes and changes to line structure', () => {
 })
 test('all synthetic reasoning changes stay out of prose-only review', () => {
   for (const r of loadCorpus().filter(r => r.issue === 'review'))
-    assert.equal(checkLine(r.source, r.candidate).status,'logic-review', r.work)
+    assert.equal(checkLine(r.source, r.candidate).status,
+      r.work === 'clinic' ? 'blocked' : 'logic-review', r.work)
 })
 test('preserving anchors alone cannot prove unchanged meaning', () => {
   assert.equal(checkLine('甲组胜过乙组。','乙组胜过甲组。').meaning, 'UNKNOWN')
@@ -54,4 +55,13 @@ test('skip front matter and reject bidi controls or a changed denominator', () =
   assert.deepEqual(proseLines('---\ntitle: 题目\n---\n示例').map(r=>r.text), ['示例'])
   assert.equal(checkLine('原文','例\u202e文').status,'blocked')
   assert.equal(checkLine('测得3,4','测得34').status,'blocked')
+})
+test('escalate pure reorders and group-label swaps with the same measurements', () => {
+  assert.ok(checkLine('红队超过蓝队','蓝队超过红队').review.includes('permutation'))
+  const r = checkLine('处理组占8%，对照组占5%。','对照组占8%，处理组占5%，详见附表。')
+  assert.ok(r.review.includes('group-labels'))
+})
+test('guard Chinese numeral-classifier pairs, including removed and decimal amounts', () => {
+  for (const [a,b] of [['二点五秒','五点二秒'],['十一份','一份'],['两种方案','方案']])
+    assert.ok(checkLine(a,b).blocked.includes('number-classifier'))
 })

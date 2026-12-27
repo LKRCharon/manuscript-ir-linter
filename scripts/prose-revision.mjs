@@ -4,25 +4,40 @@ import { exampleFor, genres, loadCorpus } from './revision-corpus.mjs'
 import { checkLine, digest, proseLines, proseMask } from './revision-guard.mjs'
 
 const rules = [
-  ['review', /严格控制.{0,12}率|一定能|必然导致|由此可见.{0,28}(?:所有|各种|都)|证明.{0,24}完全|稳定性的提升作用/u,
+  ['review', /严格控制.{0,12}率|唯一(?:原因|成因|解释)|一定能|必然导致|由此可见.{0,28}(?:所有|各种|都)|证明.{0,24}完全|稳定性的提升作用/u,
     '目标与实测、单次观察与一般结论是否混在了一起？请核对证据。'],
   ['echo', /示例以[^。，；！？]{1,30}为例|为例进行举例说明|演示从[^。]{3,65}交互演示/u,
     '哪些字重复交代了同一次举例或演示？'],
-  ['preview', /(?:本节|下文|本文|下面|接下来)(?:我们)?将(?:全面|系统|详细)(?:介绍|阐述)|(?:完整|核心操作)流程|如何[^。]{2,30}如何[^。]{2,30}如何/u,
+  ['preview', /(?:本节|下文|本文|下面|接下来)(?:我们)?将(?:全面|系统|详细)(?:介绍|阐述)|(?:演示|介绍|展示|呈现).{0,64}完整流程|核心操作流程|如何[^。]{2,30}如何[^。]{2,30}如何/u,
     '读者能否先看到问题？若预告说明了适用范围或阅读顺序，请保留。'],
   ['nominal', /对[^。；！？]{1,22}进行(?:了)?[^。；！？]{1,18}对[^。；！？]{1,22}进行/u,
     '能否直接写出动作，并保留操作者和先后顺序？'],
-  ['flourish', /(?:这(?:一设计)?|此举)(?:充分(?:彰显|体现)了|为[^。]{1,24}奠定了坚实基础)|体现了[^。]{1,34}工程权衡|系统评估[^。]{1,32}的权衡/u,
+  ['flourish', /(?:具有|具备)(?:极其|十分|非常)?重要的(?:现实|实践|理论)意义|(?:迈入|开启|谱写).{0,8}新的?篇章|(?:这(?:一设计)?|此举)(?:充分(?:彰显|体现)了|为[^。]{1,24}奠定了坚实基础)|体现了[^。]{1,34}工程权衡|系统评估[^。]{1,32}的权衡/u,
     '评价是否补充了具体代价或条件？没有新信息才考虑删。'],
-  ['capability', /支持对[^。]{1,24}进行(?:便捷|直观|灵活|实时动态)|便于读者直观|统一基准矩阵|配置驱动的批量评测命令/u,
+  ['capability', /全方位[、，]多层次|支持对[^。]{1,24}进行(?:便捷|直观|灵活|实时动态)|便于读者直观|统一基准矩阵|配置驱动的批量评测命令/u,
     '能否用读者下一步的操作替换功能宣传？保留限制和兼容性说明。'],
 ]
 
 export function detect(text) {
-  const visible = proseMask(text)
+  const visible = proseMask(text.replace(/“[^”\n]*”|「[^」\n]*」|"[^"\n]*"|\x60\x60[^\n]*?''/g,
+    m => ' '.repeat(m.length)))
   const hints = []
   for (const [issue, re, question] of rules) {
-    const match = visible.match(re)
+    // Test each occurrence. An attributed or negated phrase must not hide a
+    // later assertion by the author. Limit context to the current sentence.
+    const matches = visible.matchAll(new RegExp(re.source, 'gu'))
+    const eligible = m => {
+      const prefix = visible.slice(Math.max(0,m.index-96), m.index).split(/[。！？]/).at(-1)
+      if (issue === 'review' && /(?:不|没|没有|未|无法|难以|不足以|不能|并非|尚未)(?:直接|完全|就)?$/.test(prefix))
+        return false
+      if (issue === 'flourish' && m[0].includes('工程权衡') &&
+          (prefix.match(/\d+(?:\.\d+)?/g)?.length ?? 0) >= 2 &&
+          /降|减|低/.test(prefix) && /升|增|高|也/.test(prefix)) return false
+      if (issue === 'preview' && /(?:可直接|可跳过|可略过)/.test(visible.slice(m.index,m.index+90))) return false
+      return true
+    }
+    let match
+    for (const m of matches) if (eligible(m)) { match = m; break }
     if (!match) continue
     const start = match.index, end = start + match[0].length
     hints.push({ issue, question, start, end, quote:text.slice(start,end) })
@@ -151,8 +166,8 @@ const json = file => JSON.parse(read(file))
 export function run(args) {
   const [command,file,config,answer,approval] = args
   const usage = 'packet FILE BRIEF | check FILE BRIEF ANSWERS | preview FILE BRIEF ANSWERS APPROVAL'
-  assert(Object.hasOwn({packet:3,check:4,preview:5},command) &&
-    args.length === ({packet:3,check:4,preview:5})[command],usage)
+  const arity = {packet:3,check:4,preview:5}
+  assert(Object.hasOwn(arity,command) && args.length === arity[command],usage)
   const text = read(file), brief = json(config)
   if (command === 'packet') return JSON.stringify(packet(text,brief),null,2) + '\n'
   if (command === 'check') return JSON.stringify(review(text,brief,json(answer)),null,2) + '\n'

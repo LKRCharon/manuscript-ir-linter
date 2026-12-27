@@ -22,3 +22,9 @@ test('retain every false alarm and missing case in its own group', () => {
   assert.equal(r.challenge.inspectionHits.count,0)
   assert.equal(r.challenge.escalated.total,0)
 })
+test('keep the stress denominator fixed and recover all current mutation examples', () => {
+  const {challenge:c} = evaluate()
+  assert.equal(c.escalated.count,12)
+  assert.equal(c.flaggedKeep.count,0)
+  assert.ok(c.inspectionHits.count >= 11)
+})
