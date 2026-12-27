@@ -53,3 +53,5 @@ node bin/manuscript-ir-linter.mjs lint --profile academic --json "$work/after.md
 > 只处理 packet 提供的行。先说明读者在这里需要理解什么，再决定保留、改写或转交核查。前文已经解释过的功能可以缩短，承担转折、限定范围、保存作者用语的重复要保留。比较示例中的原句和保留对照，禁止搬用示例事实。证据不足时列出待核问题，别补实验、别把推测写成定论。只交 template 对象，完整保留 binding 和全部 id。每个 reason 具体到这一行。只有 rewrite 需要整行 candidate，其他为 null。不要填写作者的采纳清单。
 
 跨段重排、合并章节、校正数据与训练作者偏好应在单独的回合进行。这个脚本不依赖尚未合并的写作插件，不注册主 CLI 或 MCP 命令。
+
+[记录作者选择与本地汇总](revision-decisions.md)
