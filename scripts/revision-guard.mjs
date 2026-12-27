@@ -13,7 +13,7 @@ const escaped = (s,i) => {
 }
 
 // Whole-line units preserve exact source offsets, CRLF, and adjacent protected regions.
-// Refuse ambiguous multi-line inline markup instead of guessing where prose resumes.
+// Handles common block delimiters, not arbitrary macros or spanning inline markup.
 export function proseLines(text) {
   if (typeof text !== 'string' || !text.trim()) throw Error('expected nonempty manuscript')
   const rows = []
@@ -97,6 +97,8 @@ function markup(s, mask = false) {
 export const proseMask = text => markup(text, true)
 
 const quantity = /(?:[<>＝≥≤≈=]\s*)?[+−-]?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)(?:[eE][+−-]?\d+)?(?:[ \t]*(?:\\?%|％|‰|个百分点|分钟|小时|千克|公里|毫秒|厘米|毫米|公斤|秒|天|年|月|日|克|米|次|篇|组|人|个|[a-zA-Zµμ°]+(?:\/[a-zA-Z]+)?))?/g
+// Only handle explicit number + classifier. Bare 一, 万 and 二 occur in names.
+const counted = /[零〇一二三四五六七八九十百千万亿两]+(?:点[零〇一二三四五六七八九]+)?(?:毫秒|分钟|小时|厘米|毫米|千克|公里|公斤|项|组|人|篇|次|例|种|天|年|页|份|秒|米|克|倍)/g
 const qualifiers = /不(?:一定|代表|足以|能|可|会|支持|适用|显著|等于|超过|低于|少于)?|没有|未(?:能|必|见|发现|达到|检出|验证)?|无(?:法|效)?|只(?:有|能|限|适用|涉及|覆盖)?|仅(?:在|限|有|当|适用|覆盖)?|尚|除非|如果|若|至少|至多|最多|可能|或许|有望|推测|表明|证明|证实|严格控制|所有|全部|任何|均|都|一定|必然|完全|总是|显著|因果|导致|相关|因此|由此可见|改善|下降|升高|降低|增加|高于|低于|超过|小于|大于|优于|劣于|[?？]|\b(?:not|never|only|except|may|might|must|always|all|prove[sd]?|causes?|significant(?:ly)?|associated)\b/gi
 const same = (a,b) => a.length === b.length && a.every((x,i) => x === b[i])
 const clean = s => typeof s === 'string' && s.trim().length > 0
@@ -112,8 +114,16 @@ export function checkLine(original, candidate, locks = []) {
       original.match(/\s*$/)[0] !== candidate.match(/\s*$/)[0]) blocked.push('structure')
   if (!same(markup(original), markup(candidate))) blocked.push('markup')
   if (!same(original.match(quantity) ?? [],candidate.match(quantity) ?? [])) blocked.push('quantity')
+  if (!same(original.match(counted) ?? [],candidate.match(counted) ?? [])) blocked.push('number-classifier')
   if (locks.some(term => original.split(term).length !== candidate.split(term).length)) blocked.push('locked-term')
   if (!same(original.match(qualifiers) ?? [],candidate.match(qualifiers) ?? [])) review.push('claim-or-scope')
+  // A role swap can preserve every value. Escalate literal permutations, even
+  // when one of them might be a legitimate syntactic reordering.
+  const content = s => s.match(/[\p{L}\p{N}]/gu) ?? []
+  const a = content(original), b = content(candidate)
+  if (a.length === b.length && !same(a,b) && same(a.sort(),b.sort())) review.push('permutation')
+  const groupLabels = s => s.match(/(?:[甲乙丙丁戊己庚辛壬癸A-Z]|实验|对照|处理|控制|观察)组/g) ?? []
+  if (!same(groupLabels(original),groupLabels(candidate))) review.push('group-labels')
   const names = s => s.match(/[A-Za-z][A-Za-z0-9_.-]*/g) ?? []
   if (!same(names(original), names(candidate))) review.push('term-or-order')
   if ((original.match(/[。！？!?]/g)?.length ?? 0) > (candidate.match(/[。！？!?]/g)?.length ?? 0))

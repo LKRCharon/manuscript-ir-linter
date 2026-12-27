@@ -88,3 +88,12 @@ test('real CLI round trip, no writes to source, malformed JSON fails without ech
     assert.ok(!bad.stderr.includes('private-fragment'))
   } finally { rmSync(dir,{recursive:true,force:true}) }
 })
+test('a counterexample cannot hide a later claim; UTF-16 quote offsets remain exact', () => {
+  const text = '“一定能”只是选项。🍏不一定能赶上。但它一定能提高周转率。'
+  const [hit] = packet(text).items[0].hints
+  assert.equal(hit.start,text.lastIndexOf('一定能'))
+  assert.equal(text.slice(hit.start,hit.end),'一定能')
+  for (const keep of ['并不一定能赶上。','尚未证明两种处理完全等效。','原文写道：「这充分体现了责任感。」',
+    "\x60\x60一定能''在量表中表示同意。", '响应时间降低了 3 秒，费用增加 2 元，体现了延迟与开销的工程权衡。'])
+    assert.equal(packet(keep).items.length,0,keep)
+})
